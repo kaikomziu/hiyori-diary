@@ -1,0 +1,19 @@
+# ひより日記（hiyori-diary）
+
+スマホメインの日記 PWA。静的 HTML/CSS/JS のみ（ビルドなし）。
+
+## ファイル
+- `index.html` … 画面（書く / ふりかえり / 設定 ＋ 相談シート）
+- `style.css` … 紙とインクのミニマル。960px 以上で PC レイアウト（タブが左）
+- `js/config.js` … バージョン・既定の Google クライアント ID・Gemini モデル
+- `js/store.js` … localStorage 保存（`hiyori.v1.entries`：日付キー、1日1件、削除は `deleted:true` の印）、設定（`hiyori.v1.settings`）
+- `js/drive.js` … Google ドライブ同期（GIS トークン、appDataFolder の `hiyori-diary.json`。updatedAt が新しいほうを残すマージ）。マイドライブへの JSON/テキスト書き出し
+- `js/helper.js` … 「書くことに迷ったら」。5問（今日あったこと/よかったこと/気持ち/大変だったこと/明日）＋短い答えには追加質問 → 書くことの案＋下書き。Gemini キーがあれば Gemini で下書き・追加質問
+- `js/app.js` … 画面の動き全般
+- `sw.js` … オフライン用キャッシュ（ネット優先）。**更新時は `CACHE` 名も上げる**
+
+## バージョン
+`js/config.js` の version と `sw.js` の CACHE の2か所。
+
+## 確認
+プレビュー名 `hiyori-diary`（ポート 8861）。

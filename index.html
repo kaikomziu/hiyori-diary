@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ひより日記</title>
+<meta name="description" content="スマホで書ける、やさしい日記。書くことに迷ったら質問に答えるだけで下書きができます。Google ドライブに保存できます。">
+<meta name="theme-color" content="#f6f2ea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1c1b19" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="ひより日記">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand">ひより日記</div>
+    <div class="topbar-right">
+      <span id="streak" class="streak" hidden></span>
+      <button id="syncBtn" class="sync-btn" type="button" title="Google ドライブと同期">
+        <span class="sync-dot"></span><span id="syncLabel">ローカル</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 書く -->
+  <main id="view-write" class="view active" aria-label="書く">
+    <div class="datebar">
+      <button class="icon-btn" id="prevDay" type="button" aria-label="前の日">‹</button>
+      <label class="date-label">
+        <span id="dateText"></span>
+        <input type="date" id="dateInput" aria-label="日付をえらぶ">
+      </label>
+      <button class="icon-btn" id="nextDay" type="button" aria-label="次の日">›</button>
+    </div>
+
+    <section class="mood" aria-label="きょうの気分">
+      <div class="mood-row" id="moodRow"></div>
+    </section>
+
+    <input id="titleInput" class="title-input" type="text" placeholder="タイトル（なくてもOK）" maxlength="80" autocomplete="off">
+    <textarea id="bodyInput" class="body-input" placeholder="きょうのこと。" rows="8"></textarea>
+
+    <div class="tags-row">
+      <input id="tagsInput" type="text" placeholder="タグ（スペース区切り）" autocomplete="off">
+    </div>
+
+    <div class="write-actions">
+      <button id="helpBtn" class="btn primary" type="button">書くことに迷ったら</button>
+      <span id="saveState" class="save-state"></span>
+    </div>
+
+    <div class="write-foot">
+      <span id="charCount"></span>
+      <button id="deleteBtn" class="link-btn danger" type="button" hidden>この日の日記を消す</button>
+    </div>
+
+    <section id="memoryCard" class="memory-card" hidden></section>
+  </main>
+
+  <!-- ふりかえり -->
+  <main id="view-list" class="view" aria-label="ふりかえり">
+    <div class="search-row">
+      <input id="searchInput" type="search" placeholder="日記をさがす（ことば・#タグ）" autocomplete="off">
+    </div>
+    <div class="list-layout">
+      <section class="calendar">
+        <div class="cal-head">
+          <button class="icon-btn" id="prevMonth" type="button" aria-label="前の月">‹</button>
+          <div id="monthText" class="month-text"></div>
+          <button class="icon-btn" id="nextMonth" type="button" aria-label="次の月">›</button>
+        </div>
+        <div class="cal-week"><span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span></div>
+        <div id="calGrid" class="cal-grid"></div>
+        <div id="monthStats" class="month-stats"></div>
+      </section>
+      <section>
+        <div id="entryList" class="entry-list"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- 設定 -->
+  <main id="view-settings" class="view" aria-label="設定">
+    <section class="card">
+      <h2>Google ドライブ</h2>
+      <p class="muted">日記をあなたの Google ドライブ（アプリ専用の見えない場所）に保存して、スマホと PC で同じ日記を読み書きできます。</p>
+      <div id="driveState" class="drive-state"></div>
+      <div class="btn-row">
+        <button id="driveConnect" class="btn primary" type="button">つないで同期</button>
+        <button id="driveDisconnect" class="btn" type="button" hidden>つなぐのをやめる</button>
+      </div>
+      <label class="check"><input type="checkbox" id="autoSync"> 書いたら自動で同期する</label>
+      <div class="btn-row">
+        <button id="driveBackupJson" class="btn" type="button">ドライブにバックアップ（JSON）</button>
+        <button id="driveBackupText" class="btn" type="button">ドライブに読める形で書き出す（テキスト）</button>
+      </div>
+      <details class="setup">
+        <summary>はじめての設定（クライアント ID）</summary>
+        <ol>
+          <li><a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Google Cloud Console</a> でプロジェクトを作り、「Google Drive API」を有効にする</li>
+          <li>「OAuth 同意画面」を作る（外部・テストユーザーに自分を追加）</li>
+          <li>「認証情報」→「OAuth クライアント ID」→ 種類「ウェブ アプリケーション」</li>
+          <li>「承認済みの JavaScript 生成元」に <code id="originText"></code> を追加</li>
+          <li>できたクライアント ID を下に貼る</li>
+        </ol>
+        <input id="clientIdInput" type="text" placeholder="xxxxxxxx.apps.googleusercontent.com" autocomplete="off" spellcheck="false">
+      </details>
+    </section>
+
+    <section class="card">
+      <h2>書くことの相談</h2>
+      <p class="muted">質問に答えると下書きを作ります。そのままでも使えますが、Gemini の API キーを入れると、もっと自然な文と、答えに合わせた質問になります。キーはこの端末の中だけに保存されます。</p>
+      <input id="geminiKeyInput" type="password" placeholder="Gemini API キー（なくてもOK）" autocomplete="off" spellcheck="false">
+      <input id="geminiModelInput" type="text" placeholder="モデル名（例 gemini-2.5-flash）" autocomplete="off" spellcheck="false">
+      <p class="muted small"><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> で無料のキーを作れます。答えた内容は Gemini に送られます。</p>
+    </section>
+
+    <section class="card">
+      <h2>見た目</h2>
+      <div class="seg" id="themeSeg">
+        <button type="button" data-v="auto">自動</button>
+        <button type="button" data-v="light">あかるい</button>
+        <button type="button" data-v="dark">くらい</button>
+      </div>
+      <div class="seg" id="fontSeg">
+        <button type="button" data-v="serif">明朝</button>
+        <button type="button" data-v="sans">ゴシック</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>この端末のデータ</h2>
+      <p class="muted" id="localStats"></p>
+      <div class="btn-row">
+        <button id="exportBtn" class="btn" type="button">ファイルに書き出す</button>
+        <label class="btn file-btn">ファイルから読み込む<input id="importInput" type="file" accept="application/json,.json" hidden></label>
+      </div>
+      <button id="installBtn" class="btn primary wide" type="button" hidden>ホーム画面に追加する</button>
+      <p class="muted small" id="installHint"></p>
+    </section>
+
+    <p class="version">ひより日記 <span id="versionText"></span></p>
+  </main>
+
+  <nav class="tabbar" aria-label="メニュー">
+    <button class="tab active" data-view="write" type="button"><span class="tab-ico">✎</span><span>書く</span></button>
+    <button class="tab" data-view="list" type="button"><span class="tab-ico">▦</span><span>ふりかえり</span></button>
+    <button class="tab" data-view="settings" type="button"><span class="tab-ico">⚙</span><span>設定</span></button>
+  </nav>
+</div>
+
+<!-- 書くことの相談シート -->
+<div id="helper" class="sheet-wrap" hidden>
+  <div class="sheet-backdrop" data-close></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="helperTitle">
+    <div class="sheet-grip"></div>
+    <header class="sheet-head">
+      <h2 id="helperTitle">いっしょに考えよう</h2>
+      <button class="icon-btn" type="button" data-close aria-label="とじる">×</button>
+    </header>
+    <div id="chatLog" class="chat-log" aria-live="polite"></div>
+    <div id="chatHints" class="chat-hints"></div>
+    <form id="chatForm" class="chat-form">
+      <textarea id="chatInput" rows="1" placeholder="思いついたことを、ひとことで"></textarea>
+      <div class="chat-btns">
+        <button type="button" id="chatSkip" class="btn small">とばす</button>
+        <button type="submit" class="btn primary small">こたえる</button>
+      </div>
+    </form>
+    <div id="chatResult" class="chat-result" hidden></div>
+  </section>
+</div>
+
+<div id="toast" class="toast" role="status"></div>
+
+<script src="js/config.js"></script>
+<script src="js/store.js"></script>
+<script src="js/drive.js"></script>
+<script src="js/helper.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

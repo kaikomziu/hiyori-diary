@@ -1,0 +1,134 @@
+// Google ドライブとの同期
+// ・日記本体はアプリ専用フォルダ（appDataFolder）の hiyori-diary.json に保存（ユーザーのドライブには見えない）
+// ・「バックアップ」「テキスト書き出し」はマイドライブに見えるファイルとして作る（drive.file 権限）
+(function () {
+  const SCOPES = 'https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive.file';
+  const FILE_NAME = 'hiyori-diary.json';
+  const TOKEN_KEY = 'hiyori.v1.token';
+  const API = 'https://www.googleapis.com/drive/v3';
+  const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
+
+  let gisLoaded = null;
+  let tokenClient = null;
+  let token = null;
+  try {
+    const t = JSON.parse(sessionStorage.getItem(TOKEN_KEY) || 'null');
+    if (t && t.exp > Date.now() + 60000) token = t;
+  } catch (e) {}
+
+  function clientId() {
+    return (window.HIYORI_CONFIG.googleClientId || Settings.get('clientId') || '').trim();
+  }
+
+  function loadGis() {
+    if (gisLoaded) return gisLoaded;
+    gisLoaded = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://accounts.google.com/gsi/client';
+      s.async = true;
+      s.onload = resolve;
+      s.onerror = () => { gisLoaded = null; reject(new Error('Google のログイン部品を読み込めませんでした（オフライン？）')); };
+      document.head.appendChild(s);
+    });
+    return gisLoaded;
+  }
+
+  function hasToken() { return !!(token && token.exp > Date.now() + 60000); }
+
+  // ボタンを押したときに呼ぶ（ポップアップが出ることがある）
+  async function signIn(interactive) {
+    if (hasToken()) return token.access;
+    const id = clientId();
+    if (!id) throw new Error('先に設定でクライアント ID を入れてください');
+    await loadGis();
+    return new Promise((resolve, reject) => {
+      tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: id,
+        scope: SCOPES,
+        callback: (res) => {
+          if (res.error) { reject(new Error('ログインできませんでした: ' + res.error)); return; }
+          token = { access: res.access_token, exp: Date.now() + (res.expires_in || 3600) * 1000 };
+          sessionStorage.setItem(TOKEN_KEY, JSON.stringify(token));
+          Settings.set('driveLinked', true);
+          resolve(token.access);
+        },
+        error_callback: (err) => reject(new Error(err && err.type === 'popup_closed' ? 'ログインがキャンセルされました' : 'ログイン画面を開けませんでした')),
+      });
+      tokenClient.requestAccessToken({ prompt: interactive && !Settings.get('driveLinked') ? 'consent' : '' });
+    });
+  }
+
+  function signOut() {
+    if (token && window.google && google.accounts) {
+      try { google.accounts.oauth2.revoke(token.access, () => {}); } catch (e) {}
+    }
+    token = null;
+    sessionStorage.removeItem(TOKEN_KEY);
+    Settings.set('driveLinked', false);
+  }
+
+  async function api(url, opts = {}) {
+    const res = await fetch(url, Object.assign({}, opts, {
+      headers: Object.assign({ Authorization: 'Bearer ' + token.access }, opts.headers || {}),
+    }));
+    if (res.status === 401) {
+      token = null; sessionStorage.removeItem(TOKEN_KEY);
+      throw Object.assign(new Error('ログインの期限が切れました。もう一度つないでください'), { auth: true });
+    }
+    if (!res.ok) throw new Error('ドライブとの通信に失敗しました (' + res.status + ')');
+    return res;
+  }
+
+  async function findFile() {
+    const q = encodeURIComponent("name='" + FILE_NAME + "'");
+    const res = await api(API + '/files?spaces=appDataFolder&q=' + q + '&fields=files(id,modifiedTime)&orderBy=modifiedTime desc');
+    const j = await res.json();
+    return (j.files || [])[0] || null;
+  }
+
+  function multipart(meta, content, mime) {
+    const boundary = 'hiyori' + Math.random().toString(36).slice(2);
+    const body =
+      '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(meta) +
+      '\r\n--' + boundary + '\r\nContent-Type: ' + mime + '\r\n\r\n' + content + '\r\n--' + boundary + '--';
+    return { body, type: 'multipart/related; boundary=' + boundary };
+  }
+
+  // 同期：ドライブの内容を取り込み → 合わせた結果をドライブに書き戻す
+  async function sync(interactive) {
+    if (!hasToken()) {
+      if (!interactive) return { skipped: true };
+      await signIn(true);
+    }
+    const file = await findFile();
+    let pulled = 0;
+    if (file) {
+      const res = await api(API + '/files/' + file.id + '?alt=media');
+      const data = await res.json().catch(() => null);
+      if (data && data.entries) pulled = Store.merge(data.entries);
+    }
+    const content = JSON.stringify(Store.exportData());
+    if (file) {
+      await api(UPLOAD + '/files/' + file.id + '?uploadType=media', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: content,
+      });
+    } else {
+      const m = multipart({ name: FILE_NAME, parents: ['appDataFolder'] }, content, 'application/json');
+      await api(UPLOAD + '/files?uploadType=multipart', { method: 'POST', headers: { 'Content-Type': m.type }, body: m.body });
+    }
+    Settings.set('lastSync', Date.now());
+    return { pulled };
+  }
+
+  // マイドライブに見えるファイルを作る
+  async function saveVisible(name, content, mime) {
+    await signIn(true);
+    const m = multipart({ name, mimeType: mime }, content, mime + '; charset=UTF-8');
+    const res = await api(UPLOAD + '/files?uploadType=multipart&fields=id,webViewLink', {
+      method: 'POST', headers: { 'Content-Type': m.type }, body: m.body,
+    });
+    return res.json();
+  }
+
+  window.Drive = { signIn, signOut, sync, saveVisible, hasToken, clientId, isLinked: () => !!Settings.get('driveLinked') };
+})();

@@ -1,0 +1,453 @@
+// ひより日記：画面まわり
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const CFG = window.HIYORI_CONFIG;
+  const MOODS = [
+    { v: 1, label: 'つらい', color: 'var(--m1)', mouth: 'M11 22 Q16 17 21 22' },
+    { v: 2, label: 'いまいち', color: 'var(--m2)', mouth: 'M11 21 Q16 19 21 21' },
+    { v: 3, label: 'ふつう', color: 'var(--m3)', mouth: 'M11 20 L21 20' },
+    { v: 4, label: '良い', color: 'var(--m4)', mouth: 'M11 19 Q16 23 21 19' },
+    { v: 5, label: '最高', color: 'var(--m5)', mouth: 'M10 18 Q16 26 22 18' },
+  ];
+  const WD = ['日', '月', '火', '水', '木', '金', '土'];
+
+  const today = () => Store.fmt(new Date());
+  const parse = (s) => new Date(s + 'T00:00:00');
+  const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return Store.fmt(d); };
+
+  let cur = today();        // 書いている日
+  let mood = null;
+  let dirty = false;
+  let saveTimer = null;
+  let syncTimer = null;
+  let calMonth = cur.slice(0, 7);
+
+  function face(m) {
+    return '<svg class="face" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="' + m.color +
+      '"/><circle cx="11.5" cy="13" r="1.6" fill="#2b2925"/><circle cx="20.5" cy="13" r="1.6" fill="#2b2925"/><path d="' +
+      m.mouth + '" stroke="#2b2925" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>';
+  }
+
+  function toast(msg, ms = 2200) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._h);
+    t._h = setTimeout(() => t.classList.remove('show'), ms);
+  }
+
+  // ---------- 書く ----------
+  function renderMoods() {
+    $('moodRow').innerHTML = '';
+    MOODS.forEach((m) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'mood-btn' + (mood === m.v ? ' on' : '');
+      b.innerHTML = face(m) + '<span>' + m.label + '</span>';
+      b.setAttribute('aria-pressed', mood === m.v);
+      b.onclick = () => { mood = mood === m.v ? null : m.v; renderMoods(); markDirty(); };
+      $('moodRow').appendChild(b);
+    });
+  }
+
+  function dateLabel(s) {
+    const d = parse(s);
+    const t = today();
+    const rel = s === t ? '今日' : s === addDays(t, -1) ? 'きのう' : s === addDays(t, 1) ? 'あした' : '';
+    return (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WD[d.getDay()] + '）' +
+      '<small>' + d.getFullYear() + '年' + (rel ? '・' + rel : '') + '</small>';
+  }
+
+  function loadDay(s) {
+    flushSave();
+    cur = s;
+    const e = Store.get(s) || {};
+    mood = e.mood || null;
+    $('dateText').innerHTML = dateLabel(s);
+    $('dateInput').value = s;
+    $('titleInput').value = e.title || '';
+    $('bodyInput').value = e.body || '';
+    $('tagsInput').value = (e.tags || []).map((t) => '#' + t).join(' ');
+    $('deleteBtn').hidden = !Store.get(s);
+    $('saveState').textContent = e.updatedAt ? '保存ずみ' : '';
+    dirty = false;
+    renderMoods();
+    updateCount();
+    growBody();
+    renderMemory();
+  }
+
+  function parseTags(v) {
+    return [...new Set(v.split(/[\s,、　]+/).map((t) => t.replace(/^#/, '').trim()).filter(Boolean))].slice(0, 20);
+  }
+
+  function markDirty() {
+    dirty = true;
+    $('saveState').textContent = '書いています…';
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushSave, 700);
+    updateCount();
+  }
+
+  function flushSave() {
+    clearTimeout(saveTimer);
+    if (!dirty) return;
+    dirty = false;
+    Store.put(cur, {
+      mood,
+      title: $('titleInput').value,
+      body: $('bodyInput').value,
+      tags: parseTags($('tagsInput').value),
+    });
+    $('saveState').textContent = Store.get(cur) ? 'この端末に保存しました' : '';
+    $('deleteBtn').hidden = !Store.get(cur);
+    scheduleSync();
+  }
+
+  function updateCount() {
+    const n = $('bodyInput').value.replace(/\s/g, '').length;
+    $('charCount').textContent = n ? n + '文字' : '';
+  }
+
+  function growBody() {
+    const t = $('bodyInput');
+    t.style.height = 'auto';
+    t.style.height = Math.max(t.scrollHeight + 4, window.innerHeight * 0.42) + 'px';
+  }
+
+  // 1年前・1か月前の同じ日
+  function renderMemory() {
+    const card = $('memoryCard');
+    const d = parse(cur);
+    const cands = [];
+    const y = new Date(d); y.setFullYear(y.getFullYear() - 1);
+    cands.push(['1年前の今日', Store.fmt(y)]);
+    const m = new Date(d); m.setMonth(m.getMonth() - 1);
+    if (m.getDate() === d.getDate()) cands.push(['1か月前の今日', Store.fmt(m)]);
+    const hit = cands.find(([, s]) => Store.get(s));
+    if (!hit) { card.hidden = true; return; }
+    const e = Store.get(hit[1]);
+    card.hidden = false;
+    card.innerHTML = '';
+    const k = document.createElement('div'); k.className = 'k'; k.textContent = hit[0];
+    const p = document.createElement('p'); p.textContent = (e.title ? e.title + '\n' : '') + (e.body || '');
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'link-btn'; b.textContent = '読む';
+    b.onclick = () => loadDay(hit[1]);
+    card.append(k, p, b);
+  }
+
+  // ---------- ふりかえり ----------
+  function moodColor(v) { const m = MOODS.find((x) => x.v === v); return m ? m.color : 'var(--ink-3)'; }
+
+  function renderCalendar() {
+    const [y, mo] = calMonth.split('-').map(Number);
+    $('monthText').textContent = y + '年 ' + mo + '月';
+    const first = new Date(y, mo - 1, 1);
+    const days = new Date(y, mo, 0).getDate();
+    const grid = $('calGrid');
+    grid.innerHTML = '';
+    for (let i = 0; i < first.getDay(); i++) {
+      const s = document.createElement('span'); s.className = 'cal-day empty'; grid.appendChild(s);
+    }
+    let count = 0, chars = 0;
+    for (let dd = 1; dd <= days; dd++) {
+      const s = calMonth + '-' + String(dd).padStart(2, '0');
+      const e = Store.get(s);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cal-day' + (e ? ' has' : '') + (s === today() ? ' today' : '') + (s === cur ? ' sel' : '');
+      b.innerHTML = '<span>' + dd + '</span><i class="dot"' + (e && e.mood ? ' style="background:' + moodColor(e.mood) + '"' : '') + '></i>';
+      b.onclick = () => { loadDay(s); show('write'); };
+      grid.appendChild(b);
+      if (e) { count++; chars += (e.body || '').replace(/\s/g, '').length; }
+    }
+    $('monthStats').textContent = count ? 'この月は ' + count + ' 日書きました・' + chars.toLocaleString() + '文字' : 'この月の日記はまだありません';
+  }
+
+  function highlight(text, q) {
+    const span = document.createElement('span');
+    if (!q) { span.textContent = text; return span; }
+    const i = text.toLowerCase().indexOf(q.toLowerCase());
+    if (i < 0) { span.textContent = text; return span; }
+    const start = Math.max(0, i - 20);
+    span.append((start ? '…' : '') + text.slice(start, i));
+    const mk = document.createElement('mark'); mk.textContent = text.slice(i, i + q.length);
+    span.append(mk, text.slice(i + q.length));
+    return span;
+  }
+
+  function renderList() {
+    const q = $('searchInput').value.trim();
+    let list;
+    if (q) {
+      const tag = q.startsWith('#') ? q.slice(1) : null;
+      list = Store.all().filter((e) => tag
+        ? (e.tags || []).some((t) => t.includes(tag))
+        : (e.title + '\n' + e.body + '\n' + (e.tags || []).join(' ')).toLowerCase().includes(q.toLowerCase()));
+    } else {
+      list = Store.all().filter((e) => e.date.startsWith(calMonth));
+    }
+    const box = $('entryList');
+    box.innerHTML = '';
+    if (!list.length) {
+      const p = document.createElement('p'); p.className = 'empty-note';
+      p.textContent = q ? '見つかりませんでした' : (Store.all().length ? 'この月の日記はまだありません' : 'まだ日記がありません。「書く」から始めよう。');
+      box.appendChild(p);
+      return;
+    }
+    list.forEach((e) => {
+      const d = parse(e.date);
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'entry';
+      const dd = document.createElement('div'); dd.className = 'd';
+      dd.innerHTML = '<b>' + d.getDate() + '</b><small>' + (q ? (d.getFullYear() % 100) + '/' + (d.getMonth() + 1) : WD[d.getDay()]) + '</small>';
+      const t = document.createElement('div'); t.className = 't';
+      const dot = document.createElement('i'); dot.className = 'dot'; dot.style.background = e.mood ? moodColor(e.mood) : 'transparent';
+      const tt = document.createElement('span');
+      tt.textContent = e.title || (e.body || '').split('\n')[0].slice(0, 30) || '（タイトルなし）';
+      t.append(dot, tt);
+      const s = document.createElement('div'); s.className = 's';
+      const bodyText = (e.body || '').replace(/\n+/g, ' ') + ((e.tags || []).length ? '  ' + e.tags.map((x) => '#' + x).join(' ') : '');
+      s.appendChild(highlight(bodyText, q && !q.startsWith('#') ? q : ''));
+      b.append(dd, t, s);
+      b.onclick = () => { loadDay(e.date); show('write'); };
+      box.appendChild(b);
+    });
+  }
+
+  // ---------- 画面切り替え ----------
+  function show(name) {
+    if (name !== 'write') flushSave();
+    document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + name));
+    document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === name));
+    if (name === 'list') { calMonth = cur.slice(0, 7); renderCalendar(); renderList(); }
+    if (name === 'settings') renderSettings();
+    if (name === 'write') requestAnimationFrame(growBody);
+    window.scrollTo(0, 0);
+  }
+
+  // ---------- 同期 ----------
+  function setSync(state, label) {
+    $('syncBtn').dataset.state = state;
+    $('syncLabel').textContent = label;
+  }
+  function syncIdleLabel() {
+    if (!Drive.isLinked()) return setSync('', 'ローカル');
+    if (!Drive.hasToken()) return setSync('', 'ドライブ（未接続）');
+    const t = Settings.get('lastSync');
+    setSync('ok', t ? '同期 ' + new Date(t).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) : 'ドライブ');
+  }
+
+  let syncing = false;
+  async function runSync(interactive) {
+    if (syncing) return;
+    flushSave();
+    if (!Drive.clientId()) {
+      if (interactive) { show('settings'); $('clientIdInput').closest('details').open = true; toast('先にクライアント ID を設定してください'); }
+      return;
+    }
+    if (!navigator.onLine) { if (interactive) toast('オフラインです。つながったら同期します'); return; }
+    syncing = true;
+    setSync('busy', '同期中…');
+    try {
+      const r = await Drive.sync(interactive);
+      if (r.skipped) { syncIdleLabel(); return; }
+      if (r.pulled) { loadDay(cur); toast('ドライブから ' + r.pulled + ' 件取り込みました'); }
+      else if (interactive) toast('同期しました');
+      syncIdleLabel();
+    } catch (e) {
+      setSync('err', '同期できません');
+      if (interactive || e.auth) toast(e.message, 3500);
+    } finally {
+      syncing = false;
+      if ($('view-settings').classList.contains('active')) renderSettings();
+      updateStreak();
+    }
+  }
+
+  function scheduleSync() {
+    updateStreak();
+    if (!Settings.get('autoSync') || !Drive.hasToken()) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => runSync(false), 4000);
+  }
+
+  function updateStreak() {
+    const n = Store.streak(today());
+    $('streak').hidden = n < 2;
+    $('streak').textContent = n + '日つづけて書いています';
+  }
+
+  // ---------- 設定 ----------
+  function renderSettings() {
+    const linked = Drive.isLinked();
+    const t = Settings.get('lastSync');
+    $('driveState').textContent = !Drive.clientId()
+      ? 'まだ設定されていません（下の「はじめての設定」から）'
+      : linked
+        ? (Drive.hasToken() ? 'つながっています' : 'つないだことがあります（もう一度押すと同期）') + (t ? '・最後の同期 ' + new Date(t).toLocaleString('ja-JP') : '')
+        : 'つながっていません';
+    $('driveConnect').textContent = linked ? '今すぐ同期' : 'つないで同期';
+    $('driveDisconnect').hidden = !linked;
+    $('autoSync').checked = !!Settings.get('autoSync');
+    $('originText').textContent = location.origin;
+    $('clientIdInput').value = Settings.get('clientId') || '';
+    $('clientIdInput').placeholder = CFG.googleClientId ? '（このサイトで用意済み）' : 'xxxxxxxx.apps.googleusercontent.com';
+    $('geminiKeyInput').value = Settings.get('geminiKey') || '';
+    $('geminiModelInput').value = Settings.get('geminiModel') || '';
+    $('geminiModelInput').placeholder = 'モデル名（空なら ' + CFG.geminiModel + '）';
+    segOn('themeSeg', Settings.get('theme'));
+    segOn('fontSeg', Settings.get('font'));
+    const all = Store.all();
+    const chars = all.reduce((a, e) => a + (e.body || '').replace(/\s/g, '').length, 0);
+    $('localStats').textContent = all.length ? all.length + '日分・' + chars.toLocaleString() + '文字（いちばん古い日 ' + all[all.length - 1].date + '）' : 'まだ日記はありません';
+    $('versionText').textContent = 'v' + CFG.version;
+  }
+
+  function segOn(id, v) {
+    document.querySelectorAll('#' + id + ' button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+  }
+
+  function applyLook() {
+    const th = Settings.get('theme');
+    const dark = th === 'dark' || (th === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    document.documentElement.dataset.font = Settings.get('font');
+  }
+
+  function download(name, text, mime) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: mime }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  function asText() {
+    return Store.all().slice().reverse().map((e) => {
+      const d = parse(e.date);
+      const m = MOODS.find((x) => x.v === e.mood);
+      return '■ ' + d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WD[d.getDay()] + '）' +
+        (m ? '　気分：' + m.label : '') + '\n' + (e.title ? '【' + e.title + '】\n' : '') + (e.body || '') +
+        ((e.tags || []).length ? '\n' + e.tags.map((t) => '#' + t).join(' ') : '') + '\n';
+    }).join('\n');
+  }
+
+  // ---------- はじめる ----------
+  function init() {
+    applyLook();
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyLook);
+
+    document.querySelectorAll('.tab').forEach((t) => (t.onclick = () => show(t.dataset.view)));
+    $('prevDay').onclick = () => loadDay(addDays(cur, -1));
+    $('nextDay').onclick = () => loadDay(addDays(cur, 1));
+    $('dateInput').onchange = (e) => e.target.value && loadDay(e.target.value);
+    $('titleInput').oninput = markDirty;
+    $('bodyInput').oninput = () => { markDirty(); growBody(); };
+    $('tagsInput').oninput = markDirty;
+    $('deleteBtn').onclick = () => {
+      if (!confirm(dateLabel(cur).replace(/<[^>]+>/g, ' ') + ' の日記を消しますか？（同期しているほかの端末からも消えます）')) return;
+      Store.remove(cur);
+      loadDay(cur);
+      scheduleSync();
+      toast('消しました');
+    };
+    $('helpBtn').onclick = () => {
+      flushSave();
+      Helper.open({
+        mood,
+        body: $('bodyInput').value,
+        onInsert: (text, mode) => {
+          if (!text.trim()) return;
+          const b = $('bodyInput');
+          b.value = mode === 'append' ? b.value.replace(/\s+$/, '') + '\n\n' + text.trim() : text.trim();
+          markDirty();
+          growBody();
+          toast('本文に入れました。自由になおしてね');
+        },
+      });
+    };
+
+    $('prevMonth').onclick = () => { const d = parse(calMonth + '-01'); d.setMonth(d.getMonth() - 1); calMonth = Store.fmt(d).slice(0, 7); renderCalendar(); renderList(); };
+    $('nextMonth').onclick = () => { const d = parse(calMonth + '-01'); d.setMonth(d.getMonth() + 1); calMonth = Store.fmt(d).slice(0, 7); renderCalendar(); renderList(); };
+    $('searchInput').oninput = renderList;
+
+    $('syncBtn').onclick = () => runSync(true);
+    $('driveConnect').onclick = () => runSync(true);
+    $('driveDisconnect').onclick = () => {
+      if (!confirm('ドライブとつなぐのをやめますか？（ドライブの日記もこの端末の日記も消えません）')) return;
+      Drive.signOut(); syncIdleLabel(); renderSettings(); toast('つなぐのをやめました');
+    };
+    $('autoSync').onchange = (e) => Settings.set('autoSync', e.target.checked);
+    $('clientIdInput').onchange = (e) => { Settings.set('clientId', e.target.value.trim()); renderSettings(); };
+    $('geminiKeyInput').onchange = (e) => { Settings.set('geminiKey', e.target.value.trim()); toast(e.target.value.trim() ? 'Gemini を使います' : 'Gemini を使いません'); };
+    $('geminiModelInput').onchange = (e) => Settings.set('geminiModel', e.target.value.trim());
+    $('themeSeg').onclick = (e) => { const v = e.target.dataset.v; if (v) { Settings.set('theme', v); applyLook(); segOn('themeSeg', v); } };
+    $('fontSeg').onclick = (e) => { const v = e.target.dataset.v; if (v) { Settings.set('font', v); applyLook(); segOn('fontSeg', v); } };
+
+    const stamp = () => Store.fmt(new Date());
+    $('driveBackupJson').onclick = async () => {
+      try { flushSave(); await Drive.saveVisible('ひより日記_バックアップ_' + stamp() + '.json', JSON.stringify(Store.exportData(), null, 1), 'application/json'); toast('マイドライブに保存しました'); }
+      catch (e) { toast(e.message, 3500); }
+    };
+    $('driveBackupText').onclick = async () => {
+      try { flushSave(); await Drive.saveVisible('ひより日記_' + stamp() + '.txt', asText(), 'text/plain'); toast('マイドライブに書き出しました'); }
+      catch (e) { toast(e.message, 3500); }
+    };
+    $('exportBtn').onclick = () => { flushSave(); download('hiyori-diary_' + stamp() + '.json', JSON.stringify(Store.exportData(), null, 1), 'application/json'); };
+    $('importInput').onchange = async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      try {
+        const j = JSON.parse(await f.text());
+        if (!j || !j.entries) throw new Error();
+        const n = Store.merge(j.entries);
+        loadDay(cur); renderSettings(); scheduleSync();
+        toast(n + ' 件読み込みました');
+      } catch (err) { toast('ひより日記のファイルではないようです'); }
+      e.target.value = '';
+    };
+
+    // ホーム画面に追加
+    let deferred = null;
+    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; $('installBtn').hidden = false; });
+    $('installBtn').onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('installBtn').hidden = true; };
+    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    if (!standalone && /iPhone|iPad|iPod/.test(navigator.userAgent)) {
+      $('installHint').textContent = 'iPhone では、Safari の共有ボタン →「ホーム画面に追加」でアプリのように使えます。';
+    }
+
+    // 閉じる・裏に回るときは必ず保存
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flushSave();
+      else refreshToday();
+    });
+    window.addEventListener('pagehide', flushSave);
+    window.addEventListener('online', () => Drive.hasToken() && runSync(false));
+    window.addEventListener('resize', growBody);
+
+    // ほかのタブで書いたら反映
+    window.addEventListener('storage', (e) => { if (e.key === 'hiyori.v1.entries' && !dirty) location.reload(); });
+
+    refreshToday();
+    loadDay(cur);
+    updateStreak();
+    syncIdleLabel();
+    if (Drive.hasToken()) runSync(false);
+
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+  }
+
+  // 開きっぱなしで日付が変わったら、まだ何も書いていなければ新しい「今日」にする
+  let openedDay = null;
+  function refreshToday() {
+    const t = today();
+    if (openedDay && openedDay !== t && cur === openedDay && !Store.get(cur) && !dirty) loadDay(t);
+    else if (openedDay && openedDay !== t) $('dateText').innerHTML = dateLabel(cur);
+    openedDay = t;
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})();
