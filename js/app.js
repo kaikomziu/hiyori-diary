@@ -2,12 +2,21 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const CFG = window.HIYORI_CONFIG;
+  // 気分の顔（目と口の形を気分ごとに変える）
+  const EYE_DOT = '<ellipse cx="14" cy="18" rx="2.1" ry="2.6" fill="#5a4a4f"/><ellipse cx="26" cy="18" rx="2.1" ry="2.6" fill="#5a4a4f"/><circle cx="14.8" cy="17" r=".8" fill="#fff"/><circle cx="26.8" cy="17" r=".8" fill="#fff"/>';
   const MOODS = [
-    { v: 1, label: 'つらい', color: 'var(--m1)', mouth: 'M11 22 Q16 17 21 22' },
-    { v: 2, label: 'いまいち', color: 'var(--m2)', mouth: 'M11 21 Q16 19 21 21' },
-    { v: 3, label: 'ふつう', color: 'var(--m3)', mouth: 'M11 20 L21 20' },
-    { v: 4, label: '良い', color: 'var(--m4)', mouth: 'M11 19 Q16 23 21 19' },
-    { v: 5, label: '最高', color: 'var(--m5)', mouth: 'M10 18 Q16 26 22 18' },
+    { v: 1, label: 'つらい', color: 'var(--m1)',
+      eyes: '<path d="M11 15.5l5 2M29 15.5l-5 2" stroke="#5a4a4f" stroke-width="1.8" stroke-linecap="round"/>' + EYE_DOT.replace(/cy="18"/g, 'cy="20"').replace(/cy="17"/g, 'cy="19"'),
+      mouth: '<path d="M15 29 Q20 24.5 25 29" stroke="#5a4a4f" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M28.5 22.5q1.6 2.6 0 3.6q-1.6-1 0-3.6z" fill="#7fb2ee"/>', blush: false },
+    { v: 2, label: 'いまいち', color: 'var(--m2)', eyes: EYE_DOT,
+      mouth: '<path d="M14.5 27.5 q2.75-2 5.5 0 t5.5 0" stroke="#5a4a4f" stroke-width="2" fill="none" stroke-linecap="round"/>', blush: false },
+    { v: 3, label: 'ふつう', color: 'var(--m3)', eyes: EYE_DOT,
+      mouth: '<path d="M16 27 L24 27" stroke="#5a4a4f" stroke-width="2" stroke-linecap="round"/>', blush: true },
+    { v: 4, label: '良い', color: 'var(--m4)', eyes: EYE_DOT,
+      mouth: '<path d="M15 25.5 Q20 30.5 25 25.5" stroke="#5a4a4f" stroke-width="2" fill="none" stroke-linecap="round"/>', blush: true },
+    { v: 5, label: '最高', color: 'var(--m5)',
+      eyes: '<path d="M11.5 19 Q14 15.5 16.5 19M23.5 19 Q26 15.5 28.5 19" stroke="#5a4a4f" stroke-width="2" fill="none" stroke-linecap="round"/>',
+      mouth: '<path d="M14.5 24.5 Q20 24.5 25.5 24.5 Q25 31 20 31 Q15 31 14.5 24.5z" fill="#5a4a4f"/><path d="M17 29 Q20 27 23 29 Q21.5 31 20 31 Q18.5 31 17 29z" fill="#ff8fa8"/>', blush: true },
   ];
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
 
@@ -27,9 +36,34 @@
   const MAX_PHOTOS = 6;
 
   function face(m) {
-    return '<svg class="face" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="' + m.color +
-      '"/><circle cx="11.5" cy="13" r="1.6" fill="#2b2925"/><circle cx="20.5" cy="13" r="1.6" fill="#2b2925"/><path d="' +
-      m.mouth + '" stroke="#2b2925" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>';
+    return '<svg class="face" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="' + m.color + '"/>' +
+      '<ellipse cx="13" cy="10.5" rx="5" ry="3" fill="#fff" opacity=".45" transform="rotate(-25 13 10.5)"/>' +
+      m.eyes + m.mouth +
+      (m.blush ? '<ellipse cx="9.5" cy="24" rx="3.2" ry="2" fill="#ff8fab" opacity=".55"/><ellipse cx="30.5" cy="24" rx="3.2" ry="2" fill="#ff8fab" opacity=".55"/>' : '') +
+      '</svg>';
+  }
+
+  // お祝いの紙ふぶき（ハート・星・まる）
+  function confetti(n = 36) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const box = document.createElement('div');
+    box.className = 'confetti';
+    const colors = ['#ff7fa3', '#ffb36b', '#ffd96e', '#8fd8bc', '#a9c7ef', '#c9a8f5'];
+    const shapes = ['♥', '★', '●', '✿'];
+    for (let i = 0; i < n; i++) {
+      const el = document.createElement('i');
+      el.textContent = shapes[i % shapes.length];
+      el.style.left = Math.random() * 100 + 'vw';
+      el.style.color = colors[i % colors.length];
+      el.style.fontSize = 10 + Math.random() * 12 + 'px';
+      el.style.setProperty('--dx', (Math.random() - .5) * 120 + 'px');
+      el.style.setProperty('--r', (Math.random() - .5) * 720 + 'deg');
+      el.style.animationDuration = 1.8 + Math.random() * 1.6 + 's';
+      el.style.animationDelay = Math.random() * .5 + 's';
+      box.appendChild(el);
+    }
+    document.body.appendChild(box);
+    setTimeout(() => box.remove(), 4200);
   }
 
   function toast(msg, ms = 2200, actionLabel, action) {
@@ -174,7 +208,8 @@
     });
     const text = document.createElement('span'); text.className = 'week-text';
     const left = Math.max(0, w.goal - w.count);
-    text.textContent = '今週 ' + w.count + '/' + w.goal + '日' + (left ? '' : ' 達成');
+    text.textContent = left ? w.count + '/' + w.goal + '日' : '達成！';
+    text.title = '今週の目標 ' + w.goal + '日';
     const streak = Store.streak(today());
     const st = document.createElement('span'); st.className = 'week-streak';
     st.textContent = streak ? '連続 ' + streak + '日' : '';
@@ -191,12 +226,13 @@
         e && ((e.body || '').replace(/\s/g, '').length >= 10 || e.mood || (e.photos || []).length)) {
       Settings.set('cheered', t);
       toast(Motivate.cheer(Store.streak(t)), 3200);
+      confetti(Motivate.GOALS.includes(Store.streak(t)) ? 70 : 36);
       delay = 3400;
       $('weekRow').classList.add('pop');
       setTimeout(() => $('weekRow').classList.remove('pop'), 900);
     }
     // 新しく取れた実績は、書いた日がいつでも知らせる
-    Motivate.newBadges().forEach((b, i) => setTimeout(() => toast('実績「' + b.name + '」— ' + b.desc, 3200), delay + 3400 * i));
+    Motivate.newBadges().forEach((b, i) => setTimeout(() => { toast('実績「' + b.name + '」— ' + b.desc, 3200); confetti(24); }, delay + 3400 * i));
   }
 
   // よく使うタグを候補として出す（タップで追加）
@@ -594,6 +630,7 @@
 
   // ---------- はじめる ----------
   function init() {
+    if ((Settings.get('designV') || 0) < 4) { Settings.set('font', 'maru'); Settings.set('designV', 4); }
     Lock.init();
     applyLook();
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyLook);

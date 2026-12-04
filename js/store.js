@@ -88,7 +88,7 @@
   Store.fmt = fmt;
 
   // 設定
-  const defaults = { clientId: '', geminiKey: '', geminiModel: '', theme: 'auto', font: 'serif', autoSync: true, driveLinked: false, lastSync: 0 };
+  const defaults = { clientId: '', geminiKey: '', geminiModel: '', theme: 'auto', font: 'maru', autoSync: true, driveLinked: false, lastSync: 0 };
   let settings = defaults;
   try { settings = Object.assign({}, defaults, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch (e) {}
   const Settings = {

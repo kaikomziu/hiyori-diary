@@ -5,20 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ひより日記</title>
 <meta name="description" content="スマホで書ける、やさしい日記。書くことに迷ったら質問に答えるだけで下書きができます。Google ドライブに保存できます。">
-<meta name="theme-color" content="#f6f2ea" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1c1b19" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fff6ef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#26233a" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="ひより日記">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700&family=Zen+Old+Mincho:wght@400;700&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="app">
   <header class="topbar">
-    <div class="brand">ひより日記</div>
+    <div class="brand"><img class="mascot" src="icons/mascot.svg" alt="">ひより日記</div>
     <div class="topbar-right">
       <span id="streak" class="streak" hidden></span>
       <button id="syncBtn" class="sync-btn" type="button" title="Google ドライブと同期">
@@ -185,6 +188,7 @@
         <button type="button" data-v="dark">くらい</button>
       </div>
       <div class="seg" id="fontSeg">
+        <button type="button" data-v="maru">まる</button>
         <button type="button" data-v="serif">明朝</button>
         <button type="button" data-v="sans">ゴシック</button>
       </div>
@@ -210,9 +214,9 @@
   </main>
 
   <nav class="tabbar" aria-label="メニュー">
-    <button class="tab active" data-view="write" type="button"><span class="tab-ico">✎</span><span>書く</span></button>
-    <button class="tab" data-view="list" type="button"><span class="tab-ico">▦</span><span>ふりかえり</span></button>
-    <button class="tab" data-view="settings" type="button"><span class="tab-ico">⚙</span><span>設定</span></button>
+    <button class="tab active" data-view="write" type="button"><span class="tab-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5a2.1 2.1 0 0 1 3 3L8 19z"/><path d="M14 7l3 3"/><path d="M13 20h7"/></svg></span><span>書く</span></button>
+    <button class="tab" data-view="list" type="button"><span class="tab-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="4"/><path d="M8 3v4M16 3v4M4 10h16"/><path d="M12 17.2l-2.1-2a1.3 1.3 0 0 1 2.1-1.6 1.3 1.3 0 0 1 2.1 1.6z"/></svg></span><span>ふりかえり</span></button>
+    <button class="tab" data-view="settings" type="button"><span class="tab-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg></span><span>設定</span></button>
   </nav>
 </div>
 
@@ -251,7 +255,7 @@
 <!-- ロック画面 -->
 <div id="lock" class="lock" hidden>
   <div class="lock-box">
-    <div class="brand">ひより日記</div>
+    <div class="brand"><img class="mascot" src="icons/mascot.svg" alt="">ひより日記</div>
     <p id="lockTitle" class="lock-title"></p>
     <div id="lockDots" class="lock-dots"><i></i><i></i><i></i><i></i></div>
     <p id="lockMsg" class="lock-msg" role="alert"></p>

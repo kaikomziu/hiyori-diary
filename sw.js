@@ -1,9 +1,9 @@
 // ひより日記のサービスワーカー：画面のファイルを端末に置いて、オフラインでも開けるようにする
-const CACHE = 'hiyori-v0.3.0';
+const CACHE = 'hiyori-v0.4.0';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'js/config.js', 'js/store.js', 'js/drive.js', 'js/helper.js', 'js/notify.js', 'js/photos.js', 'js/tools.js', 'js/motivate.js', 'js/lock.js', 'js/app.js',
-  'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-180.png',
+  'icons/icon.svg', 'icons/mascot.svg', 'icons/icon-192.png', 'icons/icon-180.png',
 ];
 
 self.addEventListener('install', (e) => {

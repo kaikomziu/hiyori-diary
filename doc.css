@@ -1,11 +1,11 @@
 /* 規約ページ用 */
-:root { --bg:#f6f2ea; --paper:#fffdf8; --ink:#2b2925; --ink-2:#6f6a61; --line:#e6e0d4; --accent:#c2603f; color-scheme: light dark; }
-@media (prefers-color-scheme: dark) { :root { --bg:#1c1b19; --paper:#252421; --ink:#ece7dd; --ink-2:#aaa397; --line:#36342f; --accent:#e08a68; } }
+:root { --bg:#fff6ef; --paper:#ffffff; --ink:#5a4a4f; --ink-2:#8d7b80; --line:#f6e2e2; --accent:#ff7fa3; color-scheme: light dark; }
+@media (prefers-color-scheme: dark) { :root { --bg:#26233a; --paper:#322e4a; --ink:#f3ecf5; --ink-2:#bdb2cc; --line:#443e60; --accent:#ff9cbb; } }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", "Meiryo", sans-serif; line-height: 1.85; font-size: 15px; }
+body { margin: 0; font-weight: 500; background: var(--bg); color: var(--ink); font-family: "Hiragino Maru Gothic ProN", "M PLUS Rounded 1c", -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", "Meiryo", sans-serif; line-height: 1.85; font-size: 15px; }
 main { max-width: 720px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 24px) 20px 60px; }
 .back { font-size: 13px; color: var(--ink-2); text-decoration: none; }
-h1 { font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif; font-weight: 400; font-size: 24px; letter-spacing: .06em; margin: 18px 0 4px; }
+h1 { font-weight: 700; font-size: 24px; letter-spacing: .06em; margin: 18px 0 4px; }
 .date { color: var(--ink-2); font-size: 13px; margin: 0 0 24px; }
 h2 { font-size: 16px; margin: 30px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
 ul, ol { padding-left: 22px; }
