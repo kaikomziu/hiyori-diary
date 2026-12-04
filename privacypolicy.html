@@ -30,7 +30,9 @@
 <h2>2. 端末に保存される情報</h2>
 <p>次の情報は、利用者のブラウザの保存領域（localStorage・sessionStorage・キャッシュ）にだけ保存されます。</p>
 <ul>
-  <li>日記の内容（日付・気分・タイトル・本文・タグ）</li>
+  <li>日記の内容（日付・気分・タイトル・本文・タグ・天気）と、日記に付けた写真（IndexedDB。小さくしてから保存します）</li>
+  <li>パスコードロックを使う場合、パスコードから作ったハッシュ値（パスコードそのものは保存しません）</li>
+  <li>実績や週の目標などの記録</li>
   <li>設定（見た目、自動同期のオン・オフ、Google のクライアント ID、Gemini の API キーとモデル名）</li>
   <li>Google ドライブにアクセスするための一時的な鍵（アクセストークン。ブラウザのタブを閉じると消えます）</li>
   <li>本サービスをオフラインで開くための画面ファイル</li>
@@ -40,7 +42,7 @@
 <h2>3. Google ドライブとの連携（Google ユーザーデータの扱い）</h2>
 <p>利用者が「つないで同期」を押して許可した場合に限り、本サービスは Google のログイン画面を通して、次の権限を使います。</p>
 <ul>
-  <li><code>https://www.googleapis.com/auth/drive.appdata</code>：利用者のドライブの中の、本サービス専用の見えない場所（アプリデータフォルダ）に、日記ファイル <code>hiyori-diary.json</code> を保存・読み込みするため</li>
+  <li><code>https://www.googleapis.com/auth/drive.appdata</code>：利用者のドライブの中の、本サービス専用の見えない場所（アプリデータフォルダ）に、日記ファイル <code>hiyori-diary.json</code> と日記に付けた写真（<code>photo-*.jpg</code>）を保存・読み込みするため。日記から外した写真は、同期のときにここから削除します</li>
   <li><code>https://www.googleapis.com/auth/drive.file</code>：利用者が「ドライブにバックアップ」「読める形で書き出す」を押したときに、マイドライブにファイルを作るため。本サービスが作ったファイル以外のファイルは見ることも変えることもできません</li>
 </ul>
 <p>Google ドライブとの通信は、利用者のブラウザと Google の間で直接行われ、運営者のサーバーを通りません。取得したデータは、利用者の端末で日記を表示・同期する目的にだけ使い、運営者や第三者に送ること、販売すること、広告に使うこと、AI の学習に使うことはありません。</p>
@@ -52,6 +54,8 @@
 
 <h2>5. 外部のサービス</h2>
 <ul>
+  <li>設定で「天気を自動で残す」をオンにした場合に限り、今日の日記を書いたときに、端末の位置情報をおおまかに丸めたもの（小数第1位、約10km単位）を <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> に送り、天気と気温を受け取ります。位置情報そのものは保存しません。</li>
+  <li>「音声」ボタンで音声入力を使うと、話した声はブラウザの音声認識機能で文字にされます。ブラウザによっては、その提供元（Google や Apple など）のサーバーで処理されます。運営者は声を受け取りません。</li>
   <li>本サービスは GitHub Pages で配信されています。GitHub はページの配信のためにアクセス記録（IP アドレスなど）を扱うことがあります（<a href="https://docs.github.com/ja/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub のプライバシーに関する声明</a>）。</li>
   <li>Google ドライブ連携を使うとき、Google のログイン部品（accounts.google.com）を読み込みます。</li>
 </ul>

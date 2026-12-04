@@ -138,6 +138,7 @@
       const data = await res.json().catch(() => null);
       if (data && data.entries) pulled = Store.merge(data.entries);
     }
+    await syncPhotos();
     const content = JSON.stringify(Store.exportData());
     if (file) {
       await api(UPLOAD + '/files/' + file.id + '?uploadType=media', {
@@ -149,6 +150,49 @@
     }
     Settings.set('lastSync', Date.now());
     return { pulled };
+  }
+
+  // 写真：日記で使っている写真をドライブと端末でそろえ、使われなくなった写真はドライブから消す
+  async function listPhotos() {
+    const map = new Map();
+    let page = '';
+    do {
+      const q = encodeURIComponent("name contains 'photo-'");
+      const res = await api(API + '/files?spaces=appDataFolder&pageSize=1000&q=' + q + '&fields=nextPageToken,files(id,name)' + (page ? '&pageToken=' + page : ''));
+      const j = await res.json();
+      (j.files || []).forEach((f) => { const m = /^photo-(.+)\.jpg$/.exec(f.name); if (m) map.set(m[1], f.id); });
+      page = j.nextPageToken || '';
+    } while (page);
+    return map;
+  }
+
+  async function syncPhotos() {
+    if (!window.Photos) return;
+    const referenced = new Set();
+    const dateOf = {};
+    Store.all().forEach((e) => (e.photos || []).forEach((id) => { referenced.add(id); dateOf[id] = e.date; }));
+    const remote = await listPhotos();
+    for (const id of referenced) {
+      const local = await Photos.get(id);
+      if (local && !remote.has(id)) {
+        const boundary = 'hiyori' + Math.random().toString(36).slice(2);
+        const body = new Blob([
+          '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' +
+          JSON.stringify({ name: 'photo-' + id + '.jpg', parents: ['appDataFolder'], mimeType: 'image/jpeg' }) +
+          '\r\n--' + boundary + '\r\nContent-Type: image/jpeg\r\n\r\n',
+          local.blob,
+          '\r\n--' + boundary + '--',
+        ]);
+        await api(UPLOAD + '/files?uploadType=multipart', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + boundary }, body });
+      } else if (!local && remote.has(id)) {
+        const res = await api(API + '/files/' + remote.get(id) + '?alt=media');
+        await Photos.put({ id, date: dateOf[id], blob: await res.blob(), createdAt: Date.now() });
+      }
+    }
+    for (const [id, fileId] of remote) {
+      if (!referenced.has(id)) await api(API + '/files/' + fileId, { method: 'DELETE' }).catch(() => {});
+    }
+    Photos.cleanup(referenced).catch(() => {});
   }
 
   // マイドライブに見えるファイルを作る

@@ -14,7 +14,7 @@
   }
 
   function isEmpty(e) {
-    return !e || (!(e.body || '').trim() && !(e.title || '').trim() && !e.mood && !(e.tags || []).length);
+    return !e || (!(e.body || '').trim() && !(e.title || '').trim() && !e.mood && !(e.tags || []).length && !(e.photos || []).length);
   }
 
   const Store = {
@@ -33,6 +33,8 @@
         title: data.title || '',
         body: data.body || '',
         tags: data.tags || [],
+        photos: data.photos || [],
+        weather: data.weather || null,
         createdAt: prev && !prev.deleted ? prev.createdAt : now,
         updatedAt: now,
       };

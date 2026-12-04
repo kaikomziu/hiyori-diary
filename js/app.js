@@ -21,6 +21,10 @@
   let saveTimer = null;
   let syncTimer = null;
   let calMonth = cur.slice(0, 7);
+  let photos = [];          // この日の写真 id
+  let weather = null;       // この日の天気
+  let weatherTried = '';    // 天気を取りにいった日（1日1回まで）
+  const MAX_PHOTOS = 6;
 
   function face(m) {
     return '<svg class="face" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="' + m.color +
@@ -75,6 +79,8 @@
     $('titleInput').value = e.title || '';
     $('bodyInput').value = e.body || '';
     $('tagsInput').value = (e.tags || []).map((t) => '#' + t).join(' ');
+    photos = (e.photos || []).slice();
+    weather = e.weather || null;
     $('deleteBtn').hidden = !Store.get(s);
     $('saveState').textContent = e.updatedAt ? '保存ずみ' : '';
     dirty = false;
@@ -84,6 +90,113 @@
     growBody();
     renderMemory();
     renderTagSuggest();
+    renderPhotos();
+    renderWeather();
+    renderWeek();
+    $('tplMenu').hidden = true;
+  }
+
+  // ---------- 写真 ----------
+  async function renderPhotos() {
+    const box = $('photoGrid');
+    const day = cur;
+    box.innerHTML = '';
+    for (const id of photos) {
+      const u = await Photos.url(id);
+      if (day !== cur) return;
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'photo';
+      if (u) { const img = document.createElement('img'); img.src = u; img.alt = ''; img.loading = 'lazy'; b.appendChild(img); }
+      else { b.classList.add('missing'); b.textContent = Drive.isLinked() ? '同期すると表示' : '写真がありません'; }
+      b.onclick = () => u && openViewer(id, u);
+      box.appendChild(b);
+    }
+    $('photoBtn').disabled = photos.length >= MAX_PHOTOS;
+  }
+
+  function openViewer(id, u) {
+    $('viewerImg').src = u;
+    $('viewer').hidden = false;
+    $('viewerDel').onclick = () => {
+      photos = photos.filter((x) => x !== id);
+      $('viewer').hidden = true;
+      markDirty();
+      renderPhotos();
+      toast('写真を外しました');
+    };
+  }
+
+  async function addPhotos(files) {
+    const room = MAX_PHOTOS - photos.length;
+    const list = [...files].filter((f) => /^image\//.test(f.type)).slice(0, room);
+    if ([...files].length > room) toast('写真は1日 ' + MAX_PHOTOS + ' 枚までです');
+    const day = cur;
+    for (const f of list) {
+      try {
+        const id = await Photos.add(f, day);
+        if (day !== cur) return;
+        photos.push(id);
+      } catch (e) { toast('この写真は読み込めませんでした'); }
+    }
+    markDirty();
+    renderPhotos();
+  }
+
+  // ---------- 天気・今週 ----------
+  function renderWeather() {
+    $('weatherText').textContent = Tools.weatherLabel(weather);
+  }
+
+  async function maybeWeather() {
+    if (!Settings.get('weatherOn') || cur !== today() || weather || weatherTried === cur) return;
+    weatherTried = cur;
+    const day = cur;
+    try {
+      const w = await Tools.fetchWeather();
+      if (day !== cur) return;
+      weather = w;
+      renderWeather();
+      markDirty();
+    } catch (e) { /* 天気は取れなくても困らないので黙っておく */ }
+  }
+
+  function renderWeek() {
+    const w = Motivate.week();
+    const box = $('weekRow');
+    box.innerHTML = '';
+    const dots = document.createElement('span'); dots.className = 'week-dots';
+    w.days.forEach((d, i) => {
+      const el = document.createElement('i');
+      el.className = (d.done ? 'done' : '') + (d.today ? ' today' : '') + (d.future ? ' future' : '');
+      el.title = WD[i];
+      el.textContent = WD[i];
+      dots.appendChild(el);
+    });
+    const text = document.createElement('span'); text.className = 'week-text';
+    const left = Math.max(0, w.goal - w.count);
+    text.textContent = '今週 ' + w.count + '/' + w.goal + '日' + (left ? '' : ' 達成');
+    const streak = Store.streak(today());
+    const st = document.createElement('span'); st.className = 'week-streak';
+    st.textContent = streak ? '連続 ' + streak + '日' : '';
+    box.append(dots, text, st);
+    box.classList.toggle('achieved', !left);
+  }
+
+  // 書いたあとのひとこと・新しい実績
+  function celebrate() {
+    const t = today();
+    let delay = 0;
+    const e = Store.get(t);
+    if (cur === t && Settings.get('cheered') !== t && Settings.get('cheerOn') !== false &&
+        e && ((e.body || '').replace(/\s/g, '').length >= 10 || e.mood || (e.photos || []).length)) {
+      Settings.set('cheered', t);
+      toast(Motivate.cheer(Store.streak(t)), 3200);
+      delay = 3400;
+      $('weekRow').classList.add('pop');
+      setTimeout(() => $('weekRow').classList.remove('pop'), 900);
+    }
+    // 新しく取れた実績は、書いた日がいつでも知らせる
+    Motivate.newBadges().forEach((b, i) => setTimeout(() => toast('実績「' + b.name + '」— ' + b.desc, 3200), delay + 3400 * i));
   }
 
   // よく使うタグを候補として出す（タップで追加）
@@ -128,11 +241,16 @@
       title: $('titleInput').value,
       body: $('bodyInput').value,
       tags: parseTags($('tagsInput').value),
+      photos,
+      weather,
     });
     $('saveState').textContent = Store.get(cur) ? 'この端末に保存しました' : '';
     $('deleteBtn').hidden = !Store.get(cur);
-    if (Store.get(cur)) Notify.written(cur);
+    if (Store.get(cur)) { Notify.written(cur); maybeWeather(); }
     renderTagSuggest();
+    renderWeek();
+    celebrate();
+    if (!Store.get(cur) && !weather) renderWeather();
     scheduleSync();
   }
 
@@ -213,6 +331,71 @@
     }
   }
 
+  // 記録カード：数字・この1年・実績・ランダム
+  function renderRecord() {
+    const s = Motivate.stats();
+    const box = $('recordCard');
+    box.innerHTML = '';
+    if (!s.days) { box.hidden = true; return; }
+    box.hidden = false;
+    const tiles = document.createElement('div'); tiles.className = 'tiles';
+    [['書いた日', s.days + '日'], ['いまの連続', s.current + '日'], ['最長の連続', s.longest + '日'], ['文字数', s.chars.toLocaleString()]].forEach(([k, v]) => {
+      const t = document.createElement('div'); t.className = 'tile';
+      t.innerHTML = '<b></b><small></small>';
+      t.querySelector('b').textContent = v; t.querySelector('small').textContent = k;
+      tiles.appendChild(t);
+    });
+    const goal = document.createElement('div'); goal.className = 'goal';
+    const ng = Motivate.nextGoal(s.current);
+    goal.innerHTML = '<span></span><div class="goal-bar"><i></i></div>';
+    goal.querySelector('span').textContent = s.current ? '次の目標 ' + ng + '日連続まで、あと ' + (ng - s.current) + '日' : '今日書くと、連続記録がはじまります';
+    goal.querySelector('i').style.width = Math.min(100, (s.current / ng) * 100) + '%';
+
+    // この1年（53週）
+    const heat = document.createElement('div'); heat.className = 'heat-wrap';
+    const grid = document.createElement('div'); grid.className = 'heat';
+    const end = new Date(); end.setHours(0, 0, 0, 0);
+    const start = new Date(end); start.setDate(end.getDate() - end.getDay() - 52 * 7);
+    for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+      const ds = Store.fmt(d);
+      const e = Store.get(ds);
+      const c = document.createElement('i');
+      if (e) {
+        c.className = 'on';
+        if (e.mood) c.style.background = moodColor(e.mood);
+        c.title = ds;
+        c.onclick = () => { loadDay(ds); show('write'); };
+      }
+      grid.appendChild(c);
+    }
+    heat.appendChild(grid);
+    const heatTitle = document.createElement('h3'); heatTitle.textContent = 'この1年';
+
+    // 実績
+    const badges = document.createElement('div'); badges.className = 'badges';
+    const list = Motivate.earned();
+    list.forEach((b) => {
+      const el = document.createElement('button');
+      el.type = 'button'; el.className = 'badge' + (b.got ? ' got' : '');
+      el.textContent = b.got ? b.name : '？';
+      el.title = b.desc;
+      el.onclick = () => toast((b.got ? '「' + b.name + '」' : 'まだの実績') + '：' + b.desc, 2600);
+      badges.appendChild(el);
+    });
+    const bt = document.createElement('h3'); bt.textContent = '実績 ' + list.filter((b) => b.got).length + '/' + list.length;
+
+    const rnd = document.createElement('button');
+    rnd.type = 'button'; rnd.className = 'btn small'; rnd.textContent = 'ランダムに1日読む';
+    rnd.onclick = () => {
+      const all = Store.all().filter((e) => e.date !== cur);
+      if (!all.length) { toast('まだほかの日記がありません'); return; }
+      const e = all[Math.floor(Math.random() * all.length)];
+      loadDay(e.date); show('write');
+    };
+    box.append(tiles, goal, heatTitle, heat, bt, badges, rnd);
+    requestAnimationFrame(() => { heat.scrollLeft = heat.scrollWidth; });
+  }
+
   function highlight(text, q) {
     const span = document.createElement('span');
     if (!q) { span.textContent = text; return span; }
@@ -259,6 +442,12 @@
       const bodyText = (e.body || '').replace(/\n+/g, ' ') + ((e.tags || []).length ? '  ' + e.tags.map((x) => '#' + x).join(' ') : '');
       s.appendChild(highlight(bodyText, q && !q.startsWith('#') ? q : ''));
       b.append(dd, t, s);
+      if ((e.photos || []).length) {
+        b.classList.add('with-photo');
+        const th = document.createElement('img'); th.className = 'thumb'; th.alt = '';
+        Photos.url(e.photos[0]).then((u) => { if (u) th.src = u; else th.remove(); });
+        b.appendChild(th);
+      }
       b.onclick = () => { loadDay(e.date); show('write'); };
       box.appendChild(b);
     });
@@ -269,7 +458,7 @@
     if (name !== 'write') flushSave();
     document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + name));
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === name));
-    if (name === 'list') { calMonth = cur.slice(0, 7); renderCalendar(); renderList(); }
+    if (name === 'list') { calMonth = cur.slice(0, 7); renderRecord(); renderCalendar(); renderList(); }
     if (name === 'settings') renderSettings();
     if (name === 'write') requestAnimationFrame(growBody);
     window.scrollTo(0, 0);
@@ -349,6 +538,14 @@
     segOn('fontSeg', Settings.get('font'));
     segOn('sizeSeg', Settings.get('size') || 'm');
     renderNotify();
+    $('weekGoal').value = String(Settings.get('weekGoal') || 5);
+    $('cheerOn').checked = Settings.get('cheerOn') !== false;
+    $('weatherOn').checked = !!Settings.get('weatherOn');
+    const locked = Lock.enabled();
+    $('lockSet').textContent = locked ? 'パスコードを変える' : 'パスコードを設定';
+    $('lockOff').hidden = !locked;
+    $('lockAfterRow').hidden = !locked;
+    $('lockAfter').value = String(Settings.get('lockAfter') ?? 60);
     const all = Store.all();
     const chars = all.reduce((a, e) => a + (e.body || '').replace(/\s/g, '').length, 0);
     $('localStats').textContent = all.length ? all.length + '日分・' + chars.toLocaleString() + '文字（いちばん古い日 ' + all[all.length - 1].date + '）' : 'まだ日記はありません';
@@ -397,6 +594,7 @@
 
   // ---------- はじめる ----------
   function init() {
+    Lock.init();
     applyLook();
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyLook);
 
@@ -422,6 +620,7 @@
     };
     $('helpBtn').onclick = () => {
       flushSave();
+      Settings.set('helperUses', (Settings.get('helperUses') || 0) + 1);
       Helper.open({
         mood,
         body: $('bodyInput').value,
@@ -437,6 +636,50 @@
     };
 
     $('todayBtn').onclick = () => loadDay(today());
+
+    // 写真
+    $('photoBtn').onclick = () => $('photoInput').click();
+    $('photoInput').onchange = (e) => { addPhotos(e.target.files); e.target.value = ''; };
+    $('viewerClose').onclick = () => { $('viewer').hidden = true; };
+    $('viewer').onclick = (e) => { if (e.target.id === 'viewer') $('viewer').hidden = true; };
+    // PC ではドラッグ＆ドロップでも追加できる
+    $('view-write').addEventListener('dragover', (e) => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
+    $('view-write').addEventListener('drop', (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); addPhotos(e.dataTransfer.files); } });
+
+    // 書き出しの型・時刻・音声
+    Tools.TEMPLATES.forEach((tpl) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'chip'; b.textContent = tpl.name;
+      b.onclick = () => { $('tplMenu').hidden = true; $('tplBtn').setAttribute('aria-expanded', 'false'); Tools.insertTemplate($('bodyInput'), tpl); };
+      $('tplMenu').appendChild(b);
+    });
+    $('tplBtn').onclick = () => {
+      const open = $('tplMenu').hidden;
+      $('tplMenu').hidden = !open;
+      $('tplBtn').setAttribute('aria-expanded', String(open));
+    };
+    $('stampBtn').onclick = () => Tools.stamp($('bodyInput'));
+    Tools.attachVoice($('micBtn'), $('bodyInput'), (m) => toast(m, 3000));
+    Tools.attachVoice($('chatMic'), $('chatInput'), (m) => toast(m, 3000));
+    $('weekRow').onclick = () => show('list');
+
+    // 続けるため・ロック・天気の設定
+    $('weekGoal').onchange = (e) => { Settings.set('weekGoal', +e.target.value); renderWeek(); };
+    $('cheerOn').onchange = (e) => Settings.set('cheerOn', e.target.checked);
+    $('weatherOn').onchange = (e) => {
+      Settings.set('weatherOn', e.target.checked);
+      if (e.target.checked) { weatherTried = ''; if (cur === today() && Store.get(cur)) maybeWeather(); }
+    };
+    $('lockSet').onclick = async () => {
+      if (Lock.enabled() && !(await Lock.verify())) return;
+      if (await Lock.setup()) toast('パスコードを設定しました');
+      renderSettings();
+    };
+    $('lockOff').onclick = async () => {
+      if (!(await Lock.verify())) return;
+      Lock.disable(); toast('ロックをやめました'); renderSettings();
+    };
+    $('lockAfter').onchange = (e) => Settings.set('lockAfter', +e.target.value);
 
     // 書く画面を左右にスワイプで前後の日へ（入力欄の上では動かさない）
     let sx = 0, sy = 0, st = 0, swOk = false;
