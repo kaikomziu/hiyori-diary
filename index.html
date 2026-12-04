@@ -37,6 +37,7 @@
       </label>
       <button class="icon-btn" id="nextDay" type="button" aria-label="次の日">›</button>
     </div>
+    <div class="today-row"><button id="todayBtn" class="link-btn" type="button" hidden>今日にもどる</button></div>
 
     <section class="mood" aria-label="きょうの気分">
       <div class="mood-row" id="moodRow"></div>
@@ -47,6 +48,7 @@
 
     <div class="tags-row">
       <input id="tagsInput" type="text" placeholder="タグ（スペース区切り）" autocomplete="off">
+      <div id="tagSuggest" class="tag-suggest"></div>
     </div>
 
     <div class="write-actions">
@@ -113,6 +115,18 @@
     </section>
 
     <section class="card">
+      <h2>毎日の通知</h2>
+      <p class="muted">決めた時間に「日記を書こう」とお知らせします。アプリを閉じていても届きます。</p>
+      <label class="check"><input type="checkbox" id="notifyOn"> 毎日通知する</label>
+      <div id="notifyOpts">
+        <label class="time-row">時間 <input type="time" id="notifyTime" value="21:00"></label>
+        <label class="check"><input type="checkbox" id="notifySkip" checked> その日の日記を書いていたら通知しない</label>
+        <button id="notifyTest" class="btn small" type="button">テスト通知を送る</button>
+      </div>
+      <p class="muted small" id="notifyState"></p>
+    </section>
+
+    <section class="card">
       <h2>書くことの相談</h2>
       <p class="muted">質問に答えると下書きを作ります。そのままでも使えますが、Gemini の API キーを入れると、もっと自然な文と、答えに合わせた質問になります。キーはこの端末の中だけに保存されます。</p>
       <input id="geminiKeyInput" type="password" placeholder="Gemini API キー（なくてもOK）" autocomplete="off" spellcheck="false">
@@ -130,6 +144,11 @@
       <div class="seg" id="fontSeg">
         <button type="button" data-v="serif">明朝</button>
         <button type="button" data-v="sans">ゴシック</button>
+      </div>
+      <div class="seg" id="sizeSeg">
+        <button type="button" data-v="s">小</button>
+        <button type="button" data-v="m">中</button>
+        <button type="button" data-v="l">大</button>
       </div>
     </section>
 
@@ -182,6 +201,7 @@
 <script src="js/store.js"></script>
 <script src="js/drive.js"></script>
 <script src="js/helper.js"></script>
+<script src="js/notify.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

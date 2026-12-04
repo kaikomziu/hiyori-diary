@@ -262,3 +262,25 @@ a { color: var(--accent); }
   .toast { bottom: 30px; }
   .sheet { bottom: 50%; transform: translateY(50%); border-radius: 20px; animation: none; max-height: 80vh; }
 }
+
+/* v0.2.0 */
+:root[data-size="s"] .body-input { font-size: 15px; }
+:root[data-size="l"] .body-input { font-size: 20px; }
+:root[data-size="l"] .title-input { font-size: 19px; }
+.today-row { text-align: center; margin: -10px 0 8px; min-height: 0; }
+.today-row .link-btn { color: var(--accent); }
+.tag-suggest { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.tag-suggest:empty { display: none; }
+.tag-suggest .chip { font-size: 12px; padding: 3px 10px; }
+.toast.has-action { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding-right: 8px; }
+.toast-btn { border: 0; background: var(--paper); color: var(--ink); border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 600; }
+.mood-bar { display: flex; height: 6px; border-radius: 6px; overflow: hidden; margin: 8px 12px 4px; gap: 2px; }
+.mood-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; font-size: 11px; }
+.mood-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.mood-legend i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.time-row { display: flex; align-items: center; gap: 10px; font-size: 13px; margin: 6px 0; }
+.time-row input { border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 6px 10px; font-size: 16px; }
+@media (pointer: coarse) and (max-width: 959px) {
+  body.typing .tabbar { display: none; }
+  body.typing #app { padding-bottom: 24px; }
+}

@@ -28,9 +28,16 @@
       m.mouth + '" stroke="#2b2925" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>';
   }
 
-  function toast(msg, ms = 2200) {
+  function toast(msg, ms = 2200, actionLabel, action) {
     const t = $('toast');
     t.textContent = msg;
+    if (actionLabel) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'toast-btn'; b.textContent = actionLabel;
+      b.onclick = () => { t.classList.remove('show'); action(); };
+      t.append(b);
+    }
+    t.classList.toggle('has-action', !!actionLabel);
     t.classList.add('show');
     clearTimeout(t._h);
     t._h = setTimeout(() => t.classList.remove('show'), ms);
@@ -71,10 +78,33 @@
     $('deleteBtn').hidden = !Store.get(s);
     $('saveState').textContent = e.updatedAt ? '保存ずみ' : '';
     dirty = false;
+    $('todayBtn').hidden = s === today();
     renderMoods();
     updateCount();
     growBody();
     renderMemory();
+    renderTagSuggest();
+  }
+
+  // よく使うタグを候補として出す（タップで追加）
+  function renderTagSuggest() {
+    const box = $('tagSuggest');
+    const now = parseTags($('tagsInput').value);
+    const count = {};
+    Store.all().forEach((e) => (e.tags || []).forEach((t) => (count[t] = (count[t] || 0) + 1)));
+    const list = Object.keys(count).filter((t) => !now.includes(t)).sort((a, b) => count[b] - count[a]).slice(0, 8);
+    box.innerHTML = '';
+    list.forEach((t) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'chip'; b.textContent = '#' + t;
+      b.onclick = () => {
+        const v = $('tagsInput').value.trim();
+        $('tagsInput').value = (v ? v + ' ' : '') + '#' + t;
+        markDirty();
+        renderTagSuggest();
+      };
+      box.appendChild(b);
+    });
   }
 
   function parseTags(v) {
@@ -101,6 +131,8 @@
     });
     $('saveState').textContent = Store.get(cur) ? 'この端末に保存しました' : '';
     $('deleteBtn').hidden = !Store.get(cur);
+    if (Store.get(cur)) Notify.written(cur);
+    renderTagSuggest();
     scheduleSync();
   }
 
@@ -150,6 +182,7 @@
       const s = document.createElement('span'); s.className = 'cal-day empty'; grid.appendChild(s);
     }
     let count = 0, chars = 0;
+    const moods = {};
     for (let dd = 1; dd <= days; dd++) {
       const s = calMonth + '-' + String(dd).padStart(2, '0');
       const e = Store.get(s);
@@ -159,9 +192,25 @@
       b.innerHTML = '<span>' + dd + '</span><i class="dot"' + (e && e.mood ? ' style="background:' + moodColor(e.mood) + '"' : '') + '></i>';
       b.onclick = () => { loadDay(s); show('write'); };
       grid.appendChild(b);
-      if (e) { count++; chars += (e.body || '').replace(/\s/g, '').length; }
+      if (e) { count++; chars += (e.body || '').replace(/\s/g, '').length; if (e.mood) moods[e.mood] = (moods[e.mood] || 0) + 1; }
     }
-    $('monthStats').textContent = count ? 'この月は ' + count + ' 日書きました・' + chars.toLocaleString() + '文字' : 'この月の日記はまだありません';
+    const st = $('monthStats');
+    st.textContent = count ? 'この月は ' + count + ' 日書きました・' + chars.toLocaleString() + '文字' : 'この月の日記はまだありません';
+    const total = Object.values(moods).reduce((a, b) => a + b, 0);
+    if (total) {
+      const bar = document.createElement('div'); bar.className = 'mood-bar';
+      const legend = document.createElement('div'); legend.className = 'mood-legend';
+      MOODS.slice().reverse().forEach((m) => {
+        if (!moods[m.v]) return;
+        const seg = document.createElement('i');
+        seg.style.flex = moods[m.v]; seg.style.background = m.color;
+        bar.appendChild(seg);
+        const lg = document.createElement('span');
+        lg.innerHTML = '<i style="background:' + m.color + '"></i>' + m.label + ' ' + moods[m.v];
+        legend.appendChild(lg);
+      });
+      st.append(bar, legend);
+    }
   }
 
   function highlight(text, q) {
@@ -298,10 +347,22 @@
     $('geminiModelInput').placeholder = 'モデル名（空なら ' + CFG.geminiModel + '）';
     segOn('themeSeg', Settings.get('theme'));
     segOn('fontSeg', Settings.get('font'));
+    segOn('sizeSeg', Settings.get('size') || 'm');
+    renderNotify();
     const all = Store.all();
     const chars = all.reduce((a, e) => a + (e.body || '').replace(/\s/g, '').length, 0);
     $('localStats').textContent = all.length ? all.length + '日分・' + chars.toLocaleString() + '文字（いちばん古い日 ' + all[all.length - 1].date + '）' : 'まだ日記はありません';
     $('versionText').textContent = 'v' + CFG.version;
+  }
+
+  function renderNotify() {
+    const why = Notify.blocker();
+    $('notifyOn').checked = !!Settings.get('notifyOn');
+    $('notifyOn').disabled = !!why && !Settings.get('notifyOn');
+    $('notifyTime').value = Settings.get('notifyTime') || '21:00';
+    $('notifySkip').checked = Settings.get('notifySkip') !== false;
+    $('notifyOpts').hidden = !Settings.get('notifyOn');
+    $('notifyState').textContent = why;
   }
 
   function segOn(id, v) {
@@ -313,6 +374,7 @@
     const dark = th === 'dark' || (th === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     document.documentElement.dataset.font = Settings.get('font');
+    document.documentElement.dataset.size = Settings.get('size') || 'm';
   }
 
   function download(name, text, mime) {
@@ -346,11 +408,17 @@
     $('bodyInput').oninput = () => { markDirty(); growBody(); };
     $('tagsInput').oninput = markDirty;
     $('deleteBtn').onclick = () => {
-      if (!confirm(dateLabel(cur).replace(/<[^>]+>/g, ' ') + ' の日記を消しますか？（同期しているほかの端末からも消えます）')) return;
-      Store.remove(cur);
-      loadDay(cur);
+      const day = cur;
+      const prev = Store.get(day);
+      if (!prev) return;
+      Store.remove(day);
+      loadDay(day);
       scheduleSync();
-      toast('消しました');
+      toast('この日の日記を消しました', 6000, '元に戻す', () => {
+        Store.put(day, prev);
+        if (cur === day) loadDay(day);
+        scheduleSync();
+      });
     };
     $('helpBtn').onclick = () => {
       flushSave();
@@ -367,6 +435,69 @@
         },
       });
     };
+
+    $('todayBtn').onclick = () => loadDay(today());
+
+    // 書く画面を左右にスワイプで前後の日へ（入力欄の上では動かさない）
+    let sx = 0, sy = 0, st = 0, swOk = false;
+    $('view-write').addEventListener('touchstart', (e) => {
+      const t = e.touches[0];
+      swOk = e.touches.length === 1 && !e.target.closest('input, textarea, button');
+      sx = t.clientX; sy = t.clientY; st = Date.now();
+    }, { passive: true });
+    $('view-write').addEventListener('touchend', (e) => {
+      if (!swOk) return;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - sx, dy = t.clientY - sy;
+      if (Math.abs(dx) > 70 && Math.abs(dy) < 50 && Date.now() - st < 600) loadDay(addDays(cur, dx < 0 ? 1 : -1));
+    }, { passive: true });
+
+    // スマホで文字を打っている間は下のメニューを隠す（キーボードの上に出てこないように）
+    document.addEventListener('focusin', (e) => { if (e.target.matches('.view input:not([type=checkbox]):not([type=time]), .view textarea')) document.body.classList.add('typing'); });
+    document.addEventListener('focusout', () => document.body.classList.remove('typing'));
+
+    // PC のショートカット：Alt+←/→ で前後の日、Ctrl+S で保存と同期
+    document.addEventListener('keydown', (e) => {
+      if (!$('helper').hidden) return;
+      if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && $('view-write').classList.contains('active')) {
+        e.preventDefault(); loadDay(addDays(cur, e.key === 'ArrowLeft' ? -1 : 1));
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+        e.preventDefault(); flushSave();
+        if (Drive.hasToken()) runSync(true); else toast('保存しました');
+      }
+    });
+
+    // 毎日の通知
+    $('notifyOn').onchange = async (e) => {
+      const on = e.target.checked;
+      e.target.disabled = true;
+      try {
+        if (on) { await Notify.enable(); toast('毎日 ' + (Settings.get('notifyTime') || '21:00') + ' にお知らせします'); }
+        else { await Notify.disable(); toast('通知をやめました'); }
+      } catch (err) { toast(err.message, 4000); }
+      e.target.disabled = false;
+      renderNotify();
+    };
+    $('notifyTime').onchange = async (e) => {
+      if (!e.target.value) return;
+      Settings.set('notifyTime', e.target.value);
+      try { await Notify.update(); toast('毎日 ' + e.target.value + ' にお知らせします'); } catch (err) { toast(err.message, 4000); }
+    };
+    $('notifySkip').onchange = async (e) => {
+      Settings.set('notifySkip', e.target.checked);
+      try { await Notify.update(); } catch (err) { toast(err.message, 4000); }
+    };
+    $('notifyTest').onclick = async () => {
+      try { await Notify.test(); toast('テスト通知を送りました'); } catch (err) { toast(err.message, 4000); }
+    };
+    Notify.check();
+    // 通知をタップして戻ってきたら今日を開く
+    if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => {
+      if (e.data && e.data.type === 'open-today') { loadDay(today()); show('write'); }
+    });
+
+    $('sizeSeg').onclick = (e) => { const v = e.target.dataset.v; if (v) { Settings.set('size', v); applyLook(); segOn('sizeSeg', v); growBody(); } };
 
     $('prevMonth').onclick = () => { const d = parse(calMonth + '-01'); d.setMonth(d.getMonth() - 1); calMonth = Store.fmt(d).slice(0, 7); renderCalendar(); renderList(); };
     $('nextMonth').onclick = () => { const d = parse(calMonth + '-01'); d.setMonth(d.getMonth() + 1); calMonth = Store.fmt(d).slice(0, 7); renderCalendar(); renderList(); };
@@ -420,7 +551,10 @@
     // 閉じる・裏に回るときは必ず保存
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') flushSave();
-      else refreshToday();
+      else {
+        refreshToday();
+        if (Drive.hasToken() && Date.now() - (Settings.get('lastSync') || 0) > 30000) runSync(false);
+      }
     });
     window.addEventListener('pagehide', flushSave);
     window.addEventListener('online', () => Drive.hasToken() && runSync(false));
