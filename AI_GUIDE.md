@@ -19,7 +19,7 @@
 - `sw.js` … オフライン用キャッシュ（ネット優先）。**更新時は `CACHE` 名も上げる**
 
 ## バージョン
-`js/config.js` の version と `sw.js` の CACHE の2か所。
+`js/config.js` の version、`sw.js` の CACHE、`index.html` の `?v=`（style.css と js）の3か所。
 
 ## 確認
 プレビュー名 `hiyori-diary`（ポート 8861）。

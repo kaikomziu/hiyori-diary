@@ -1,5 +1,5 @@
 // ひより日記のサービスワーカー：画面のファイルを端末に置いて、オフラインでも開けるようにする
-const CACHE = 'hiyori-v0.4.0';
+const CACHE = 'hiyori-v0.4.1';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'js/config.js', 'js/store.js', 'js/drive.js', 'js/helper.js', 'js/notify.js', 'js/photos.js', 'js/tools.js', 'js/motivate.js', 'js/lock.js', 'js/app.js',
@@ -23,7 +23,8 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    // HTTP キャッシュの古いファイルを使わないよう、毎回サーバーに確認する（変わっていなければ軽い）
+    fetch(e.request, { cache: 'no-cache' })
       .then((res) => {
         if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
         return res;
