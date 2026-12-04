@@ -47,6 +47,12 @@
         scope: SCOPES,
         callback: (res) => {
           if (res.error) { reject(new Error('ログインできませんでした: ' + res.error)); return; }
+          // 許可画面でドライブのチェックを外されたときは、つながなかったことにする
+          if (!google.accounts.oauth2.hasGrantedAllScopes(res, ...SCOPES.split(' '))) {
+            Settings.set('driveLinked', false);
+            reject(new Error('ドライブへのアクセスが許可されませんでした。もう一度つないで、許可画面のチェックをすべて入れてください'));
+            return;
+          }
           token = { access: res.access_token, exp: Date.now() + (res.expires_in || 3600) * 1000 };
           sessionStorage.setItem(TOKEN_KEY, JSON.stringify(token));
           Settings.set('driveLinked', true);
@@ -75,8 +81,33 @@
       token = null; sessionStorage.removeItem(TOKEN_KEY);
       throw Object.assign(new Error('ログインの期限が切れました。もう一度つないでください'), { auth: true });
     }
-    if (!res.ok) throw new Error('ドライブとの通信に失敗しました (' + res.status + ')');
+    if (!res.ok) throw await apiError(res);
     return res;
+  }
+
+  // Google から返ってきたエラーの理由を、わかる言葉にする
+  async function apiError(res) {
+    let reason = '', msg = '';
+    try {
+      const j = await res.json();
+      const e = j.error || {};
+      msg = e.message || '';
+      reason = ((e.errors || [])[0] || {}).reason || '';
+      const info = (e.details || []).find((d) => d.reason);
+      if (info) reason = reason || info.reason;
+      if (/SERVICE_DISABLED|accessNotConfigured/.test(JSON.stringify(e))) reason = 'accessNotConfigured';
+      if (/ACCESS_TOKEN_SCOPE_INSUFFICIENT|insufficient/i.test(JSON.stringify(e))) reason = reason === 'accessNotConfigured' ? reason : 'insufficientPermissions';
+    } catch (e) {}
+    console.warn('Drive API error', res.status, reason, msg);
+    if (reason === 'accessNotConfigured') {
+      return new Error('Google Cloud のプロジェクトで「Google Drive API」が有効になっていません。有効にしてから数分待って、もう一度同期してください');
+    }
+    if (reason === 'insufficientPermissions') {
+      token = null; sessionStorage.removeItem(TOKEN_KEY); Settings.set('driveLinked', false);
+      return Object.assign(new Error('ドライブへのアクセスが許可されていません。もう一度つないで、許可画面のチェックをすべて入れてください'), { auth: true });
+    }
+    if (/rateLimit|userRateLimit/i.test(reason)) return new Error('ドライブが混んでいます。少し待ってからもう一度どうぞ');
+    return new Error('ドライブとの通信に失敗しました (' + res.status + (reason ? ' ' + reason : '') + ')' + (msg ? '：' + msg : ''));
   }
 
   async function findFile() {

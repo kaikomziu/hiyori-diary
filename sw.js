@@ -1,5 +1,5 @@
 // ひより日記のサービスワーカー：画面のファイルを端末に置いて、オフラインでも開けるようにする
-const CACHE = 'hiyori-v0.1.0';
+const CACHE = 'hiyori-v0.1.1';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'js/config.js', 'js/store.js', 'js/drive.js', 'js/helper.js', 'js/app.js',

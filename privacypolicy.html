@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>プライバシーポリシー｜ひより日記</title>
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="doc.css">
+</head>
+<body>
+<main>
+<a class="back" href="./">‹ ひより日記にもどる</a>
+<h1>プライバシーポリシー</h1>
+<p class="date">制定日：2026年12月4日</p>
+
+<p>かるわかGAMES（以下「運営者」）は、日記アプリ「ひより日記」（https://kaikomziu.github.io/hiyori-diary/ 、以下「本サービス」）での利用者の情報の扱いを、次のとおり定めます。</p>
+
+<div class="box">かんたんに言うと：<br>日記は<strong>あなたの端末</strong>と、つないだ場合は<strong>あなた自身の Google ドライブ</strong>にだけ保存されます。運営者のサーバーはなく、運営者があなたの日記を読んだり集めたりすることはありません。</div>
+
+<h2>1. 運営者が集める情報</h2>
+<p>運営者は、利用者の個人情報や日記の内容を、運営者のサーバーに送ったり保存したりしません。本サービスはアクセス解析・広告・トラッキングのしくみを使っていません。</p>
+
+<h2>2. 端末に保存される情報</h2>
+<p>次の情報は、利用者のブラウザの保存領域（localStorage・sessionStorage・キャッシュ）にだけ保存されます。</p>
+<ul>
+  <li>日記の内容（日付・気分・タイトル・本文・タグ）</li>
+  <li>設定（見た目、自動同期のオン・オフ、Google のクライアント ID、Gemini の API キーとモデル名）</li>
+  <li>Google ドライブにアクセスするための一時的な鍵（アクセストークン。ブラウザのタブを閉じると消えます）</li>
+  <li>本サービスをオフラインで開くための画面ファイル</li>
+</ul>
+<p>これらはブラウザのサイトデータを消すと削除されます。</p>
+
+<h2>3. Google ドライブとの連携（Google ユーザーデータの扱い）</h2>
+<p>利用者が「つないで同期」を押して許可した場合に限り、本サービスは Google のログイン画面を通して、次の権限を使います。</p>
+<ul>
+  <li><code>https://www.googleapis.com/auth/drive.appdata</code>：利用者のドライブの中の、本サービス専用の見えない場所（アプリデータフォルダ）に、日記ファイル <code>hiyori-diary.json</code> を保存・読み込みするため</li>
+  <li><code>https://www.googleapis.com/auth/drive.file</code>：利用者が「ドライブにバックアップ」「読める形で書き出す」を押したときに、マイドライブにファイルを作るため。本サービスが作ったファイル以外のファイルは見ることも変えることもできません</li>
+</ul>
+<p>Google ドライブとの通信は、利用者のブラウザと Google の間で直接行われ、運営者のサーバーを通りません。取得したデータは、利用者の端末で日記を表示・同期する目的にだけ使い、運営者や第三者に送ること、販売すること、広告に使うこと、AI の学習に使うことはありません。</p>
+<p>本サービスによる Google API から受け取った情報の使用と他のアプリへの転送は、<a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">Google API サービスのユーザーデータに関するポリシー</a>（限定使用の要件を含む）に従います。</p>
+<p>連携は、設定画面の「つなぐのをやめる」、または <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">Google アカウントの「サードパーティ製のアプリとサービス」</a> からいつでも解除できます。アプリデータフォルダの日記は、Google ドライブの設定の「アプリの管理」から削除できます。</p>
+
+<h2>4. Gemini（AI）との連携</h2>
+<p>利用者が設定画面で自分の Gemini API キーを入れた場合に限り、「書くことに迷ったら」で答えた内容と気分、書きかけの本文の一部が、下書きや質問を作るために Google の Gemini API に送られます。送信は利用者のブラウザから Google へ直接行われ、運営者は内容を受け取りません。送られたデータの扱いは <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener">Gemini API 利用規約</a> と Google のプライバシーポリシーに従います。キーを入れていない場合、相談機能は端末の中だけで動き、外部に何も送りません。</p>
+
+<h2>5. 外部のサービス</h2>
+<ul>
+  <li>本サービスは GitHub Pages で配信されています。GitHub はページの配信のためにアクセス記録（IP アドレスなど）を扱うことがあります（<a href="https://docs.github.com/ja/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub のプライバシーに関する声明</a>）。</li>
+  <li>Google ドライブ連携を使うとき、Google のログイン部品（accounts.google.com）を読み込みます。</li>
+</ul>
+
+<h2>6. 安全管理</h2>
+<p>日記はブラウザの保存領域に暗号化せずに保存されます。端末を他の人と共有している場合は、端末のロックなどで守ってください。通信はすべて HTTPS で行われます。</p>
+
+<h2>7. 子どもの利用</h2>
+<p>13歳未満の方が Google アカウントで連携する場合は、保護者の方と一緒に使ってください。</p>
+
+<h2>8. このポリシーの変更</h2>
+<p>内容を変えるときは、このページで知らせます。大事な変更のときは本サービスの画面でもお知らせします。</p>
+
+<h2>9. お問い合わせ</h2>
+<p><a href="https://github.com/kaikomziu/hiyori-diary/issues" target="_blank" rel="noopener">GitHub の Issues</a> からご連絡ください。</p>
+
+<footer><a href="./">ひより日記</a><a href="termsofservice">利用規約</a></footer>
+</main>
+</body>
+</html>
