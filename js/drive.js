@@ -11,10 +11,15 @@
   let gisLoaded = null;
   let tokenClient = null;
   let token = null;
+  // トークンは端末に残す（アプリを閉じても有効期限の約1時間は使える）
   try {
-    const t = JSON.parse(sessionStorage.getItem(TOKEN_KEY) || 'null');
+    const t = JSON.parse(localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || 'null');
     if (t && t.exp > Date.now() + 60000) token = t;
+    sessionStorage.removeItem(TOKEN_KEY);
   } catch (e) {}
+  const saveToken = () => { try { token ? localStorage.setItem(TOKEN_KEY, JSON.stringify(token)) : localStorage.removeItem(TOKEN_KEY); } catch (e) {} };
+  if (token) saveToken();
+  let pending = null;
 
   function clientId() {
     return (window.HIYORI_CONFIG.googleClientId || Settings.get('clientId') || '').trim();
@@ -36,8 +41,12 @@
   function hasToken() { return !!(token && token.exp > Date.now() + 60000); }
 
   // ボタンを押したときに呼ぶ（ポップアップが出ることがある）
-  async function signIn(interactive) {
-    if (hasToken()) return token.access;
+  function signIn(interactive) {
+    if (hasToken()) return Promise.resolve(token.access);
+    if (!pending) pending = doSignIn(interactive).finally(() => { pending = null; });
+    return pending;
+  }
+  async function doSignIn(interactive) {
     const id = clientId();
     if (!id) throw new Error('先に設定でクライアント ID を入れてください');
     await loadGis();
@@ -54,7 +63,7 @@
             return;
           }
           token = { access: res.access_token, exp: Date.now() + (res.expires_in || 3600) * 1000 };
-          sessionStorage.setItem(TOKEN_KEY, JSON.stringify(token));
+          saveToken();
           Settings.set('driveLinked', true);
           resolve(token.access);
         },
@@ -69,7 +78,7 @@
       try { google.accounts.oauth2.revoke(token.access, () => {}); } catch (e) {}
     }
     token = null;
-    sessionStorage.removeItem(TOKEN_KEY);
+    saveToken();
     Settings.set('driveLinked', false);
   }
 
@@ -78,7 +87,7 @@
       headers: Object.assign({ Authorization: 'Bearer ' + token.access }, opts.headers || {}),
     }));
     if (res.status === 401) {
-      token = null; sessionStorage.removeItem(TOKEN_KEY);
+      token = null; saveToken();
       throw Object.assign(new Error('ログインの期限が切れました。もう一度つないでください'), { auth: true });
     }
     if (!res.ok) throw await apiError(res);
@@ -103,7 +112,7 @@
       return new Error('Google Cloud のプロジェクトで「Google Drive API」が有効になっていません。有効にしてから数分待って、もう一度同期してください');
     }
     if (reason === 'insufficientPermissions') {
-      token = null; sessionStorage.removeItem(TOKEN_KEY); Settings.set('driveLinked', false);
+      token = null; saveToken(); Settings.set('driveLinked', false);
       return Object.assign(new Error('ドライブへのアクセスが許可されていません。もう一度つないで、許可画面のチェックをすべて入れてください'), { auth: true });
     }
     if (/rateLimit|userRateLimit/i.test(reason)) return new Error('ドライブが混んでいます。少し待ってからもう一度どうぞ');
@@ -205,5 +214,11 @@
     return res.json();
   }
 
-  window.Drive = { signIn, signOut, sync, saveVisible, hasToken, clientId, isLinked: () => !!Settings.get('driveLinked') };
+  // 前につないだことがあるのに期限切れのとき、許可画面なしでつなぎ直す（タップの中で呼ぶ）
+  function reconnect() {
+    if (hasToken() || !Settings.get('driveLinked') || !clientId()) return null;
+    return signIn(false);
+  }
+
+  window.Drive = { signIn, reconnect, signOut, sync, saveVisible, hasToken, clientId, isLinked: () => !!Settings.get('driveLinked') };
 })();

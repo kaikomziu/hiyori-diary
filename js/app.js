@@ -507,7 +507,7 @@
   }
   function syncIdleLabel() {
     if (!Drive.isLinked()) return setSync('', 'ローカル');
-    if (!Drive.hasToken()) return setSync('', 'ドライブ（未接続）');
+    if (!Drive.hasToken()) return setSync('', 'ドライブ（タップでつなぐ）');
     const t = Settings.get('lastSync');
     setSync('ok', t ? '同期 ' + new Date(t).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) : 'ドライブ');
   }
@@ -848,6 +848,18 @@
     updateStreak();
     syncIdleLabel();
     if (Drive.hasToken()) runSync(false);
+
+    // 開き直したときにトークンの期限が切れていたら、最初のタップで自動でつなぎ直す
+    // （ポップアップはタップの中でしか開けないため。前に許可していれば確認画面は出ない）
+    const autoReconnect = (e) => {
+      if (Drive.hasToken() || !Drive.isLinked()) { document.removeEventListener('click', autoReconnect, true); return; }
+      if (document.body.classList.contains('locked')) return;
+      if (e.target.closest && e.target.closest('#syncBtn, #driveConnect')) return; // ボタン側で同期する
+      document.removeEventListener('click', autoReconnect, true);
+      const p = Drive.reconnect();
+      if (p) p.then(() => runSync(false)).catch(() => syncIdleLabel());
+    };
+    document.addEventListener('click', autoReconnect, true);
 
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       navigator.serviceWorker.register('sw.js').catch(() => {});
