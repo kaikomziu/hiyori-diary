@@ -40,7 +40,49 @@
 
   function hasToken() { return !!(token && token.exp > Date.now() + 60000); }
 
-  // ボタンを押したときに呼ぶ（ポップアップが出ることがある）
+  // ---- つなぎっぱなし（更新トークン）----
+  // 一度ログインすると、サーバー（hd-auth）で「更新トークン」をもらい端末に保存する。
+  // 以後はアクセストークンが切れても、タップなしで新しいものをもらえる。
+  const REFRESH_KEY = 'hiyori.v1.refresh';
+  const AUTH_URL = () => window.HIYORI_CONFIG.authUrl || '';
+  function getRefresh() {
+    try { const r = JSON.parse(localStorage.getItem(REFRESH_KEY) || 'null'); return r && r.cid === clientId() ? r.rt : ''; } catch (e) { return ''; }
+  }
+  function setRefresh(rt) { try { rt ? localStorage.setItem(REFRESH_KEY, JSON.stringify({ rt, cid: clientId() })) : localStorage.removeItem(REFRESH_KEY); } catch (e) {} }
+  const canSilent = () => !!(getRefresh() && Settings.get('driveLinked'));
+
+  async function authCall(body) {
+    const res = await fetch(AUTH_URL(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ client_id: clientId() }, body)) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(j.error || 'auth'), { status: res.status, code: j.error });
+    return j;
+  }
+  // サーバーの準備ができているか（クライアントシークレット設定済み・ID 一致）。結果は覚えておく
+  let statusP = null;
+  function serverReady() {
+    if (!AUTH_URL() || !clientId()) return Promise.resolve(false);
+    if (!statusP) statusP = authCall({ action: 'status' }).then((j) => !!j.ready).catch(() => { statusP = null; return false; });
+    return statusP;
+  }
+  function setToken(access, expiresIn) {
+    token = { access, exp: Date.now() + (expiresIn || 3600) * 1000 };
+    saveToken();
+  }
+  // 更新トークンで新しいアクセストークンをもらう（ポップアップなし）
+  async function silent() {
+    const rt = getRefresh();
+    if (!rt) return false;
+    try {
+      const j = await authCall({ action: 'refresh', refresh_token: rt });
+      setToken(j.access_token, j.expires_in);
+      return true;
+    } catch (e) {
+      if (e.status === 401) setRefresh(''); // 取り消された・期限切れ
+      return false;
+    }
+  }
+
+  // ボタンを押したときに呼ぶ（つなぎっぱなしにできないときだけポップアップが出る）
   function signIn(interactive) {
     if (hasToken()) return Promise.resolve(token.access);
     if (!pending) pending = doSignIn(interactive).finally(() => { pending = null; });
@@ -49,7 +91,45 @@
   async function doSignIn(interactive) {
     const id = clientId();
     if (!id) throw new Error('先に設定でクライアント ID を入れてください');
-    await loadGis();
+    if (await silent()) return token.access;
+    if (interactive === 'silent') throw Object.assign(new Error('もう一度つないでください'), { auth: true });
+    const [ready] = await Promise.all([serverReady(), loadGis()]);
+    return ready ? codeFlow(id) : tokenFlow(id, interactive);
+  }
+
+  // 認可コード方式：サーバーで交換して、更新トークンも受け取る
+  function codeFlow(id) {
+    return new Promise((resolve, reject) => {
+      const client = google.accounts.oauth2.initCodeClient({
+        client_id: id,
+        scope: SCOPES,
+        ux_mode: 'popup',
+        callback: async (res) => {
+          if (res.error) { reject(new Error('ログインできませんでした: ' + res.error)); return; }
+          if (!google.accounts.oauth2.hasGrantedAllScopes(res, ...SCOPES.split(' '))) {
+            Settings.set('driveLinked', false);
+            reject(new Error('ドライブへのアクセスが許可されませんでした。もう一度つないで、許可画面のチェックをすべて入れてください'));
+            return;
+          }
+          try {
+            const j = await authCall({ action: 'exchange', code: res.code });
+            setToken(j.access_token, j.expires_in);
+            if (j.refresh_token) setRefresh(j.refresh_token);
+            Settings.set('driveLinked', true);
+            resolve(token.access);
+          } catch (e) {
+            reject(new Error(e.code === 'scope' ? 'ドライブへのアクセスが許可されませんでした。許可画面のチェックをすべて入れてください' : 'ログインの仕上げに失敗しました（' + (e.code || e.message) + '）'));
+          }
+        },
+        error_callback: (err) => reject(new Error(err && err.type === 'popup_closed' ? 'ログインがキャンセルされました' : 'ログイン画面を開けませんでした')),
+      });
+      // GIS のコード方式は毎回確認画面を出し、更新トークンも必ず返す（端末ごとに最初の1回だけ通る）
+      client.requestCode();
+    });
+  }
+
+  // 前からの方式（サーバーが使えないとき）：1時間ごとにつなぎ直しが必要
+  function tokenFlow(id, interactive) {
     return new Promise((resolve, reject) => {
       tokenClient = google.accounts.oauth2.initTokenClient({
         client_id: id,
@@ -62,8 +142,7 @@
             reject(new Error('ドライブへのアクセスが許可されませんでした。もう一度つないで、許可画面のチェックをすべて入れてください'));
             return;
           }
-          token = { access: res.access_token, exp: Date.now() + (res.expires_in || 3600) * 1000 };
-          saveToken();
+          setToken(res.access_token, res.expires_in);
           Settings.set('driveLinked', true);
           resolve(token.access);
         },
@@ -74,18 +153,28 @@
   }
 
   function signOut() {
-    if (token && window.google && google.accounts) {
-      try { google.accounts.oauth2.revoke(token.access, () => {}); } catch (e) {}
+    const rt = getRefresh();
+    if (window.google && google.accounts) {
+      // 更新トークンを取り消すと、この端末からの許可がまとめて消える
+      try { if (rt) google.accounts.oauth2.revoke(rt, () => {}); else if (token) google.accounts.oauth2.revoke(token.access, () => {}); } catch (e) {}
+    } else if (rt) {
+      fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(rt), { method: 'POST' }).catch(() => {});
     }
     token = null;
     saveToken();
+    setRefresh('');
     Settings.set('driveLinked', false);
   }
 
-  async function api(url, opts = {}) {
+  async function api(url, opts = {}, retried) {
+    if (!hasToken() && !(await silent())) throw Object.assign(new Error('ログインの期限が切れました。もう一度つないでください'), { auth: true });
     const res = await fetch(url, Object.assign({}, opts, {
       headers: Object.assign({ Authorization: 'Bearer ' + token.access }, opts.headers || {}),
     }));
+    if (res.status === 401 && !retried && getRefresh()) {
+      token = null; saveToken();
+      if (await silent()) return api(url, opts, true);
+    }
     if (res.status === 401) {
       token = null; saveToken();
       throw Object.assign(new Error('ログインの期限が切れました。もう一度つないでください'), { auth: true });
@@ -112,7 +201,7 @@
       return new Error('Google Cloud のプロジェクトで「Google Drive API」が有効になっていません。有効にしてから数分待って、もう一度同期してください');
     }
     if (reason === 'insufficientPermissions') {
-      token = null; saveToken(); Settings.set('driveLinked', false);
+      token = null; saveToken(); setRefresh(''); Settings.set('driveLinked', false);
       return Object.assign(new Error('ドライブへのアクセスが許可されていません。もう一度つないで、許可画面のチェックをすべて入れてください'), { auth: true });
     }
     if (/rateLimit|userRateLimit/i.test(reason)) return new Error('ドライブが混んでいます。少し待ってからもう一度どうぞ');
@@ -137,8 +226,9 @@
   // 同期：ドライブの内容を取り込み → 合わせた結果をドライブに書き戻す
   async function sync(interactive) {
     if (!hasToken()) {
-      if (!interactive) return { skipped: true };
-      await signIn(true);
+      if (interactive) await signIn(true);
+      else if (canSilent()) await signIn('silent');
+      else return { skipped: true };
     }
     const file = await findFile();
     let pulled = 0;
@@ -220,5 +310,5 @@
     return signIn(false);
   }
 
-  window.Drive = { signIn, reconnect, signOut, sync, saveVisible, hasToken, clientId, isLinked: () => !!Settings.get('driveLinked') };
+  window.Drive = { signIn, reconnect, canSilent, ready: () => hasToken() || canSilent(), serverReady, signOut, sync, saveVisible, hasToken, clientId, isLinked: () => !!Settings.get('driveLinked') };
 })();

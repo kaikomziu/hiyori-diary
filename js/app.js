@@ -507,7 +507,7 @@
   }
   function syncIdleLabel() {
     if (!Drive.isLinked()) return setSync('', 'ローカル');
-    if (!Drive.hasToken()) return setSync('', 'ドライブ（タップでつなぐ）');
+    if (!Drive.ready()) return setSync('', 'ドライブ（タップでつなぐ）');
     const t = Settings.get('lastSync');
     setSync('ok', t ? '同期 ' + new Date(t).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) : 'ドライブ');
   }
@@ -530,7 +530,7 @@
       else if (interactive) toast('同期しました');
       syncIdleLabel();
     } catch (e) {
-      setSync('err', '同期できません');
+      if (e.auth) syncIdleLabel(); else setSync('err', '同期できません');
       if (interactive || e.auth) toast(e.message, 3500);
     } finally {
       syncing = false;
@@ -541,7 +541,7 @@
 
   function scheduleSync() {
     updateStreak();
-    if (!Settings.get('autoSync') || !Drive.hasToken()) return;
+    if (!Settings.get('autoSync') || !Drive.ready()) return;
     clearTimeout(syncTimer);
     syncTimer = setTimeout(() => runSync(false), 4000);
   }
@@ -559,7 +559,7 @@
     $('driveState').textContent = !Drive.clientId()
       ? 'まだ設定されていません（下の「はじめての設定」から）'
       : linked
-        ? (Drive.hasToken() ? 'つながっています' : 'つないだことがあります（もう一度押すと同期）') + (t ? '・最後の同期 ' + new Date(t).toLocaleString('ja-JP') : '')
+        ? (Drive.ready() ? 'つながっています' : 'つないだことがあります（もう一度押すと同期）') + (t ? '・最後の同期 ' + new Date(t).toLocaleString('ja-JP') : '')
         : 'つながっていません';
     $('driveConnect').textContent = linked ? '今すぐ同期' : 'つないで同期';
     $('driveDisconnect').hidden = !linked;
@@ -744,7 +744,7 @@
       }
       if ((e.ctrlKey || e.metaKey) && e.key === 's') {
         e.preventDefault(); flushSave();
-        if (Drive.hasToken()) runSync(true); else toast('保存しました');
+        if (Drive.ready()) runSync(true); else toast('保存しました');
       }
     });
 
@@ -833,11 +833,11 @@
       if (document.visibilityState === 'hidden') flushSave();
       else {
         refreshToday();
-        if (Drive.hasToken() && Date.now() - (Settings.get('lastSync') || 0) > 30000) runSync(false);
+        if (Drive.ready() && Date.now() - (Settings.get('lastSync') || 0) > 30000) runSync(false);
       }
     });
     window.addEventListener('pagehide', flushSave);
-    window.addEventListener('online', () => Drive.hasToken() && runSync(false));
+    window.addEventListener('online', () => Drive.ready() && runSync(false));
     window.addEventListener('resize', growBody);
 
     // ほかのタブで書いたら反映
@@ -847,12 +847,13 @@
     loadDay(cur);
     updateStreak();
     syncIdleLabel();
-    if (Drive.hasToken()) runSync(false);
+    if (Drive.ready()) runSync(false);
+    else if (Drive.isLinked()) Drive.serverReady(); // タップでつなぎ直すときにすぐ画面を開けるよう先に確かめておく
 
     // 開き直したときにトークンの期限が切れていたら、最初のタップで自動でつなぎ直す
     // （ポップアップはタップの中でしか開けないため。前に許可していれば確認画面は出ない）
     const autoReconnect = (e) => {
-      if (Drive.hasToken() || !Drive.isLinked()) { document.removeEventListener('click', autoReconnect, true); return; }
+      if (Drive.ready() || !Drive.isLinked()) return; // つながっている間は何もしない（あとで切れたときのために待つ）
       if (document.body.classList.contains('locked')) return;
       if (e.target.closest && e.target.closest('#syncBtn, #driveConnect')) return; // ボタン側で同期する
       document.removeEventListener('click', autoReconnect, true);
